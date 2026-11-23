@@ -26,8 +26,8 @@ const envSchema = z.object({
   AI_MODEL: z.string().default('openai/gpt-oss-120b'),
   CRON_SECRET: z.string().default('my-super-secret-cron-key'),
   /// Clinic WhatsApp number for patient support (digits with country code, no +).
-  /// Live number: +234 803 402 7044
-  SUPPORT_WHATSAPP_NUMBER: z.string().default('2348034027044'),
+  /// Live number: +234 816 025 3713 (0816 025 3713)
+  SUPPORT_WHATSAPP_NUMBER: z.string().default('2348160253713'),
   /// Temporary: lets patients regain access by matching their biodata. Set to 'false' to switch off.
   PATIENT_RECOVERY_ENABLED: z.string().default('true'),
   /// 'true': patients see each other's lesson comments (first name only) and the doctors' replies.

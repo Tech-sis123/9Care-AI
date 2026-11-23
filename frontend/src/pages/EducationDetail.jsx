@@ -1105,7 +1105,7 @@ const EducationDetail = () => {
               <div className="p-4 bg-stone-50 border-t border-stone-200 flex items-center justify-between">
                 <p className="text-[11px] text-stone-500">Still confused about any medical term?</p>
                 <a
-                  href={`https://wa.me/2348034027044?text=${encodeURIComponent('Hello Doctor, could you please explain a medical term from the app?')}`}
+                  href={`https://wa.me/2348160253713?text=${encodeURIComponent('Hello Doctor, could you please explain a medical term from the app?')}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3.5 py-2 bg-[#25D366] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs hover:opacity-95 cursor-pointer"

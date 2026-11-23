@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 
-const PLACEHOLDER = '2348034027044';
+const PLACEHOLDER = '2348160253713';
 
 const digitsOf = (value) => String(value || '').replace(/\D/g, '');
 
 /**
  * Floating WhatsApp button with interactive speech bubble on top.
- * Number comes from the API (dashboard) or VITE_SUPPORT_WHATSAPP. Live clinic number: +234 803 402 7044.
+ * Number comes from the API (dashboard) or VITE_SUPPORT_WHATSAPP. Live clinic number: +234 816 025 3713 (0816 025 3713).
  */
 export default function WhatsAppContact({ number, customMessage, bubbleText, initialBubble = true, side = 'left' }) {
   const [showBubble, setShowBubble] = useState(initialBubble);
