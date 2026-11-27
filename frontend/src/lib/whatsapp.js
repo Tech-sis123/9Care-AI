@@ -21,16 +21,4 @@ export function formatWhatsappNumber(number) {
   return m ? `+234 ${m[1]} ${m[2]} ${m[3]}` : number || '';
 }
 
-// Clinic WhatsApp (0816 025 3713) when neither the server nor VITE_SUPPORT_WHATSAPP gives one
-const SUPPORT_WHATSAPP_FALLBACK = '2348160253713';
-
-/** wa.me link to the clinic's WhatsApp with a message ready to send. */
-export function supportWhatsappHref(number, message = 'Hello Doctor, I need help with 9Care.') {
-  const digits =
-    String(number || '').replace(/\D/g, '') ||
-    String(import.meta.env.VITE_SUPPORT_WHATSAPP || '').replace(/\D/g, '') ||
-    SUPPORT_WHATSAPP_FALLBACK;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
-}
-
 export const WHATSAPP_CONSENT_TEXT = 'I agree to receive educational updates and appointment reminders on WhatsApp.';

@@ -46,6 +46,8 @@ model Patient {
   tutorial_skipped      Boolean  @default(false)
   /// Tour version she saw; raising CURRENT_TUTORIAL_VERSION shows it again
   tutorial_version      Int?
+  /// When she agreed that her messages and health information are used to improve 9Care AI
+  ai_consent_at         DateTime?
   /// WhatsApp number with country code (+234…); may differ from the OTP phone_number
   whatsapp_number       String?
   /// null = never asked, true = agreed to WhatsApp updates/reminders, false = withdrew consent
@@ -68,6 +70,7 @@ model Patient {
   education_progress    EducationProgress[]
   site_visits           PatientSiteVisit[]
   education_comments    EducationComment[]
+  chat_conversations    ChatConversation[]
 
   @@map("patients")
 }
@@ -87,6 +90,7 @@ model Doctor {
   danger_alerts DangerAlert[]
   appointments  Appointment[]
   education_comments EducationComment[]
+  chat_conversations ChatConversation[]
 
   @@map("doctors")
 }
@@ -364,4 +368,54 @@ model SystemConfig {
   updated_at        DateTime @updatedAt
 
   @@map("system_config")
+}
+
+/// Chat with a doctor: a patient's question goes to every doctor; the first to reply takes it.
+model ChatConversation {
+  id                     String    @id @default(uuid())
+  patient_id             String
+  /// null = waiting for a doctor (every doctor can see it)
+  doctor_id              String?
+  /// open | closed (closed = read-only for her; doctors no longer see it)
+  status                 String    @default("open")
+  created_at             DateTime  @default(now())
+  assigned_at            DateTime?
+  closed_at              DateTime?
+  last_message_at        DateTime  @default(now())
+  last_patient_message_at DateTime?
+  last_doctor_message_at DateTime?
+  patient_read_at        DateTime?
+  doctor_read_at         DateTime?
+  /// One SMS/WhatsApp per unread streak; cleared when they read the chat
+  patient_notified_at    DateTime?
+  doctor_notified_at     DateTime?
+  /// Doctors reminded once when nobody has picked it up
+  reminder_sent_at       DateTime?
+  /// AI summary of her health profile for the doctor
+  summary                String?
+  summary_at             DateTime?
+
+  patient                Patient   @relation(fields: [patient_id], references: [id], onDelete: Cascade)
+  doctor                 Doctor?   @relation(fields: [doctor_id], references: [id])
+  messages               ChatMessage[]
+
+  @@index([patient_id, last_message_at])
+  @@index([doctor_id, status])
+  @@index([status, doctor_id, created_at])
+  @@map("chat_conversations")
+}
+
+model ChatMessage {
+  id              String   @id @default(uuid())
+  conversation_id String
+  /// patient | doctor | system
+  sender          String
+  doctor_id       String?
+  body            String
+  created_at      DateTime @default(now())
+
+  conversation    ChatConversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id, created_at])
+  @@map("chat_messages")
 }

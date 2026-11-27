@@ -31,6 +31,9 @@ router.post(
   patientsController.recordVisit
 );
 
+router.post('/me/consent', authenticate, rbac('patient'), patientsController.giveAiConsent);
+router.get('/me/records', authenticate, rbac('patient'), patientsController.getRecords);
+
 router.post(
   '/me/tutorial',
   authenticate,

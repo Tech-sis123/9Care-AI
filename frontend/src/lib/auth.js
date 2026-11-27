@@ -41,3 +41,24 @@ export const clearDoctorAuth = () => {
 
 export const isPatientAuthenticated = () => !!localStorage.getItem('mc_patient_token');
 export const isDoctorAuthenticated = () => !!localStorage.getItem('mc_doctor_token');
+
+// A page to open after she logs in (e.g. a chat link from an SMS)
+const AFTER_LOGIN_KEY = 'mc_after_login';
+export const rememberAfterLogin = (path) => {
+  try {
+    sessionStorage.setItem(AFTER_LOGIN_KEY, path);
+  } catch {
+    /* ignore */
+  }
+};
+/** The remembered page (once), or the fallback. */
+export const takeAfterLogin = (fallback) => {
+  try {
+    const path = sessionStorage.getItem(AFTER_LOGIN_KEY);
+    sessionStorage.removeItem(AFTER_LOGIN_KEY);
+    if (path && path.startsWith('/') && !path.startsWith('//')) return path;
+  } catch {
+    /* ignore */
+  }
+  return fallback;
+};

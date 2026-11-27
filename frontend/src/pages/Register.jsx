@@ -8,7 +8,7 @@ import {
   patientLogin,
   registerPatientEmail,
 } from '../lib/api';
-import { setPatientAuth, isPatientAuthenticated } from '../lib/auth';
+import { setPatientAuth, isPatientAuthenticated, takeAfterLogin } from '../lib/auth';
 import DateOfBirthField from '../components/DateOfBirthField';
 import { dateOfBirthIso, DATE_OF_BIRTH_ERROR } from '../lib/dateOfBirth';
 
@@ -50,7 +50,7 @@ const RegistrationFlow = () => {
 
   useEffect(() => {
     if (isPatientAuthenticated()) {
-      navigate('/dashboard', { replace: true });
+      navigate(takeAfterLogin('/dashboard'), { replace: true });
     }
   }, [navigate]);
 
@@ -189,7 +189,7 @@ const RegistrationFlow = () => {
 
       // Resume questionnaire if in progress; otherwise start intake
       const status = data?.patient?.intake_status;
-      if (status === 'submitted') navigate('/dashboard');
+      if (status === 'submitted') navigate(takeAfterLogin('/dashboard'));
       else navigate('/intake?from=otp');
     } catch (err) {
       const d = err.response?.data;
@@ -254,7 +254,7 @@ const RegistrationFlow = () => {
       if (status === 'not_started' || status === 'in_progress' || !status) {
         navigate('/intake?from=email');
       } else {
-        navigate('/dashboard');
+        navigate(takeAfterLogin('/dashboard'));
       }
     } catch (err) {
       const d = err.response?.data;

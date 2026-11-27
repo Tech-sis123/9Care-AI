@@ -19,6 +19,7 @@ import { isUsableEmail } from '../../utils/contact';
 import { whatsappContact, whatsappStatus } from '../../services/whatsappContact';
 import { env } from '../../config/env';
 import { CURRENT_TUTORIAL_VERSION, tutorialStatus } from '../../utils/tutorial';
+import { humanizeSymptom } from '../../services/summary-generator';
 import { ageOn, parseDateOfBirth, refreshedAge } from '../../utils/dateOfBirth';
 
 /** Updates the stored age once her birthday has passed (age is read by the risk engine and doctors). */
@@ -188,6 +189,65 @@ export const patientsController = {
     try {
       const counted = await recordPatientSiteVisit(req.user!.id, req.body?.path || '/');
       res.status(200).json({ counted });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  /**
+   * POST /patients/me/consent: she agreed that her messages and health information
+   * are used to improve 9Care AI (shown before her first chat with a doctor or the AI).
+   * The first date is kept.
+   */
+  async giveAiConsent(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const patientId = req.user!.id;
+      await prisma.patient.updateMany({ where: { id: patientId, ai_consent_at: null }, data: { ai_consent_at: new Date() } });
+      const p = await prisma.patient.findUnique({ where: { id: patientId }, select: { ai_consent_at: true } });
+      res.status(200).json({ ai_consent_at: p?.ai_consent_at ?? null });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  /**
+   * GET /patients/me/records: what she has reported and done, newest first
+   * (symptoms, appointments, health checks).
+   */
+  async getRecords(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const patientId = req.user!.id;
+      const [patient, symptoms, appointments, checks] = await Promise.all([
+        prisma.patient.findUnique({ where: { id: patientId }, select: { intake_first_submitted_at: true } }),
+        prisma.symptom.findMany({ where: { patient_id: patientId }, orderBy: { reported_at: 'desc' }, take: 50 }),
+        prisma.appointment.findMany({
+          where: { patient_id: patientId },
+          orderBy: { slot_start: 'desc' },
+          take: 30,
+          include: { doctor: { select: { name: true } } },
+        }),
+        prisma.riskAssessment.findMany({
+          where: { patient_id: patientId },
+          orderBy: { created_at: 'desc' },
+          take: 20,
+          select: { id: true, created_at: true },
+        }),
+      ]);
+      const label = (s: string) => {
+        const text = humanizeSymptom(s) || s.replace(/_/g, ' ');
+        return text.charAt(0).toUpperCase() + text.slice(1);
+      };
+      res.status(200).json({
+        health_profile_submitted_at: patient?.intake_first_submitted_at ?? null,
+        symptoms: symptoms.map((s) => ({ id: s.id, name: label(s.symptom_key), severity: s.severity, notes: s.notes, reported_at: s.reported_at })),
+        appointments: appointments.map((a) => ({
+          id: a.id,
+          slot_start: a.slot_start,
+          status: a.status,
+          doctor_name: a.doctor?.name ?? null,
+        })),
+        health_checks: checks.map((c) => ({ id: c.id, created_at: c.created_at })),
+      });
     } catch (err) {
       next(err);
     }

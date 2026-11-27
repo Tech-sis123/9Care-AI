@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getPatientMe, setPatientCredentials, upsertProfile, withdrawWhatsappConsent } from '../lib/api';
+import { getPatientMe, setPatientCredentials, upsertProfile, withdrawWhatsappConsent, giveAiConsent } from '../lib/api';
+import { AI_CONSENT_TEXT, rememberConsent } from '../lib/aiConsent';
 import { getPatientData, setPatientAuth, clearPatientAuth } from '../lib/auth';
-import WhatsAppContact from '../components/WhatsAppContact';
+import ChatContact from '../components/ChatContact';
 import EmailPrompt from '../components/EmailPrompt';
 import { formatDeliveryDate } from '../lib/delivery';
 import WhatsAppNumberModal from '../components/WhatsAppNumberModal';
@@ -12,6 +13,14 @@ import { useTour } from '../lib/tour';
 import { dateOfBirthIso, splitDateOfBirth, DATE_OF_BIRTH_ERROR } from '../lib/dateOfBirth';
 
 /** "15 Aug 1996 (30 years)"; older accounts may only have an age. */
+// Customer support: WhatsApp and phone (doctor chats happen on 9Care itself)
+const SUPPORT = {
+  whatsapp: '2348160253713',
+  whatsappLabel: '0816 025 3713',
+  call: '+2347064233429',
+  callLabel: '0706 423 3429',
+};
+
 const formatDateOfBirth = (dateOfBirth, age) => {
   const { day, month, year } = splitDateOfBirth(dateOfBirth);
   const ageText = age != null ? `${age} years` : '';
@@ -627,6 +636,76 @@ const PatientProfile = () => {
           </div>
         </section>
 
+        {/* Customer support */}
+        <section className="bg-white rounded-xl card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-outline-variant/20">
+            <p className="font-label-sm text-on-surface-variant text-xs uppercase tracking-widest">Customer support</p>
+          </div>
+          <div className="px-6 py-4 space-y-3">
+            <p className="text-sm text-on-surface-variant">Need help with your account or the app? Reach our support team.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <a
+                href={`https://wa.me/${SUPPORT.whatsapp}?text=${encodeURIComponent('Hello 9Care support, I need help with the app.')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 p-3 rounded-xl border border-outline-variant/40 hover:border-[#25D366] transition-colors"
+              >
+                <span className="w-10 h-10 rounded-full bg-[#25D366]/15 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[#128C4A]" aria-hidden>chat</span>
+                </span>
+                <span>
+                  <span className="block font-semibold text-on-surface text-sm">WhatsApp</span>
+                  <span className="block text-sm text-on-surface-variant">{SUPPORT.whatsappLabel}</span>
+                </span>
+              </a>
+              <a
+                href={`tel:${SUPPORT.call}`}
+                className="flex items-center gap-3 p-3 rounded-xl border border-outline-variant/40 hover:border-primary transition-colors"
+              >
+                <span className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-primary" aria-hidden>call</span>
+                </span>
+                <span>
+                  <span className="block font-semibold text-on-surface text-sm">Call us</span>
+                  <span className="block text-sm text-on-surface-variant">{SUPPORT.callLabel}</span>
+                </span>
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* Consent: chats improve 9Care AI (readable any time) */}
+        <section className="bg-white rounded-xl card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-outline-variant/20">
+            <p className="font-label-sm text-on-surface-variant text-xs uppercase tracking-widest">Your messages and 9Care AI</p>
+          </div>
+          <div className="px-6 py-4 space-y-3">
+            <p className="text-sm text-on-surface leading-relaxed">{AI_CONSENT_TEXT}</p>
+            {patient?.ai_consent_at ? (
+              <p className="text-sm text-on-surface-variant flex items-center gap-2">
+                <span className="material-symbols-outlined text-emerald-600 text-lg" aria-hidden>check_circle</span>
+                You agreed on {new Date(patient.ai_consent_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const { data } = await giveAiConsent();
+                    rememberConsent();
+                    setPatient((p) => ({ ...p, ai_consent_at: data.ai_consent_at }));
+                  } catch {
+                    showToast('error', 'Could not save. Please try again.');
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-semibold"
+              >
+                I agree
+              </button>
+            )}
+          </div>
+        </section>
+
         {/* Assigned Clinic */}
         <section className="bg-white rounded-xl card-shadow overflow-hidden">
           <div className="px-6 py-4 border-b border-outline-variant/20">
@@ -808,7 +887,7 @@ const PatientProfile = () => {
         </div>
       )}
 
-      <WhatsAppContact />
+      <ChatContact />
 
       {showWhatsappModal ? (
         <WhatsAppNumberModal

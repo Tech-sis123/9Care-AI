@@ -5,7 +5,7 @@ import {
   BookOpen, AlertTriangle, ClipboardList, Home, Calendar,
   User, ChevronRight, Heart, Bot, Send, X, MessageCircle, Sparkles, Video,
 } from 'lucide-react';
-import { getPatientDashboard, getPatientMe, askPatientAI } from '../lib/api';
+import { getPatientDashboard, getPatientMe, askPatientAI, getChatUnread } from '../lib/api';
 import { getPatientData, isPatientAuthenticated } from '../lib/auth';
 import { TOUR_SHOWN_KEY, useTour } from '../lib/tour';
 import EmailPrompt from '../components/EmailPrompt';
@@ -13,7 +13,8 @@ import DeliveryModal from '../components/DeliveryModal';
 import WhatsAppNumberModal from '../components/WhatsAppNumberModal';
 import DateOfBirthModal from '../components/DateOfBirthModal';
 import { POSTPARTUM_DAYS } from '../lib/delivery';
-import { supportWhatsappHref } from '../lib/whatsapp';
+import { useAiConsent } from '../lib/aiConsent';
+import ConsentNotice from '../components/ConsentNotice';
 
 const AIChatPanel = ({ onClose }) => {
   const [messages, setMessages] = useState([
@@ -27,9 +28,16 @@ const AIChatPanel = ({ onClose }) => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const send = async () => {
+  const consent = useAiConsent();
+
+  // Her first question waits for her agreement that chats improve 9Care AI
+  const send = () => {
     const q = input.trim();
     if (!q || q.length < 3 || loading) return;
+    consent.run(() => ask(q));
+  };
+
+  const ask = async (q) => {
     setInput('');
     setMessages(prev => [...prev, { role: 'user', text: q }]);
     setLoading(true);
@@ -128,6 +136,9 @@ const AIChatPanel = ({ onClose }) => {
           </button>
         </div>
       </div>
+      <div onClick={(e) => e.stopPropagation()}>
+        <ConsentNotice {...consent.notice} />
+      </div>
     </div>
   );
 };
@@ -154,6 +165,23 @@ const PatientDashboard = () => {
   // Older accounts with no age: ask for her date of birth (shown before the other pop-ups)
   const [showDobPrompt, setShowDobPrompt] = useState(false);
   const { active: tourActive, shownThisSession: tourSession, start: startTour } = useTour();
+  // Doctor replies she hasn't read (checked every 30 s while the page is open)
+  const [chatUnread, setChatUnread] = useState(0);
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      getChatUnread()
+        .then(({ data }) => setChatUnread(data.unread || 0))
+        .catch(() => {});
+    };
+    check();
+    const t = setInterval(check, 30000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isPatientAuthenticated()) {
@@ -471,22 +499,28 @@ const PatientDashboard = () => {
           </div>
         </button>
 
-        {/* Chat with a doctor (the clinic's WhatsApp) */}
-        <a
-          href={supportWhatsappHref(dashData?.support_whatsapp)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="group flex items-center gap-4 bg-surface-container-lowest rounded-2xl p-5 card-shadow border-2 border-primary/40 hover:border-primary transition-colors active:scale-[0.99]"
+        {/* Chat with a doctor (on 9Care; a dot shows when a reply is waiting) */}
+        <button
+          type="button"
+          onClick={() => navigate('/chat')}
+          className="group w-full text-left flex items-center gap-4 bg-surface-container-lowest rounded-2xl p-5 card-shadow border-2 border-primary/40 hover:border-primary transition-colors active:scale-[0.99]"
         >
-          <span className="w-12 h-12 rounded-full bg-[#25D366]/15 flex items-center justify-center shrink-0">
-            <MessageCircle className="w-6 h-6 text-[#128C4A]" />
+          <span className="relative w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+            <MessageCircle className="w-6 h-6 text-primary" />
+            {chatUnread > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-secondary text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
+                {chatUnread}
+              </span>
+            )}
           </span>
           <span className="flex-1 min-w-0">
             <span className="block font-headline-md text-lg text-on-surface">Chat with a doctor</span>
-            <span className="block text-sm text-on-surface-variant">Need help? Send a message on WhatsApp</span>
+            <span className="block text-sm text-on-surface-variant">
+              {chatUnread > 0 ? `A doctor has replied. Tap to read.` : 'Need help? Send a message'}
+            </span>
           </span>
           <ChevronRight className="w-5 h-5 text-primary shrink-0 group-hover:translate-x-0.5 transition-transform" />
-        </a>
+        </button>
 
         {/* Ask 9Care AI */}
         <button
@@ -519,7 +553,7 @@ const PatientDashboard = () => {
           </div>
           <button
             type="button"
-            onClick={() => navigate('/profile')}
+            onClick={() => navigate('/records')}
             className="bg-surface-container-lowest p-4 rounded-xl card-shadow border border-surface-container flex flex-col items-center gap-2 text-center transition-transform active:scale-95 hover:border-primary/20 hover:shadow-md"
           >
             <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">

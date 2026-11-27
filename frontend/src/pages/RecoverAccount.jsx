@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { recoverPatientAccount, setRecoveredLoginDetails } from '../lib/api';
-import { setPatientAuth } from '../lib/auth';
+import { setPatientAuth, takeAfterLogin } from '../lib/auth';
 
 const USERNAME_RE = /^[a-z0-9._]{3,30}$/;
 
@@ -128,7 +128,7 @@ const RecoverAccount = () => {
       });
       setPatientAuth(data.access_token, data.refresh_token, data.patient);
       const status = data.patient?.intake_status;
-      navigate(status === 'submitted' ? '/dashboard' : '/intake?from=email', { replace: true });
+      navigate(status === 'submitted' ? takeAfterLogin('/dashboard') : '/intake?from=email', { replace: true });
     } catch (err) {
       if (err.response?.status === 401) setSessionExpired(true);
       setError(apiMessage(err, 'Could not save your login details. Please try again.'));

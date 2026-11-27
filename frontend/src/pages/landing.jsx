@@ -1,7 +1,7 @@
 // App.jsx
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import WhatsAppContact from '../components/WhatsAppContact';
+import ChatContact from '../components/ChatContact';
 
 const Landing = () => {
   const navigate = useNavigate();
@@ -540,7 +540,7 @@ const Landing = () => {
           </div>
         </div>
       </footer>
-      <WhatsAppContact />
+      <ChatContact />
     </div>
   );
 };

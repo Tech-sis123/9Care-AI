@@ -14,6 +14,8 @@ import PatientProfile from "./pages/PatientProfile"
 import ResetPassword from "./pages/ResetPassword"
 import VerifyEmail from "./pages/VerifyEmail"
 import RecoverAccount from "./pages/RecoverAccount"
+import PatientChat from "./pages/PatientChat"
+import PatientRecords from "./pages/PatientRecords"
 import VisitTracker from "./components/VisitTracker"
 import { TourProvider } from "./components/AppTour"
 
@@ -38,6 +40,9 @@ export default function App() {
         <Route path='/reset-password' element={<ResetPassword />} />
         <Route path='/verify-email' element={<VerifyEmail />} />
         <Route path='/recover' element={<RecoverAccount />} />
+        <Route path='/chat' element={<PatientChat />} />
+        <Route path='/chat/:id' element={<PatientChat />} />
+        <Route path='/records' element={<PatientRecords />} />
       </Routes>
       </TourProvider>
     </BrowserRouter>

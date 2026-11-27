@@ -290,3 +290,19 @@ export const replyToLessonComment = (commentId, body) =>
 
 export const setLessonCommentHidden = (commentId, hidden) =>
   doctorApi.patch(`/education/manage/comments/${commentId}`, { hidden });
+
+// ── Chat with a doctor ─────────────────────────────────────────────
+export const getChats = () => patientApi.get('/chats');
+// Background poll for the home screen marker: never logs her out
+export const getChatUnread = () => patientApi.get('/chats/unread', { quiet: true });
+export const startChat = (body) => patientApi.post('/chats', { body });
+export const getChat = (id) => patientApi.get(`/chats/${id}`);
+export const sendChatMessage = (id, body) => patientApi.post(`/chats/${id}/messages`, { body });
+// She agreed that her messages and health information are used to improve 9Care AI
+export const giveAiConsent = () => patientApi.post('/patients/me/consent');
+export const getPatientRecords = () => patientApi.get('/patients/me/records');
+
+export const getDoctorChats = () => doctorApi.get('/providers/chats');
+export const getDoctorChat = (id) => doctorApi.get(`/providers/chats/${id}`);
+export const replyDoctorChat = (id, body) => doctorApi.post(`/providers/chats/${id}/messages`, { body });
+export const closeDoctorChat = (id) => doctorApi.post(`/providers/chats/${id}/close`);

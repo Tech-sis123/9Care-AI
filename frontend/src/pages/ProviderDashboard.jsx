@@ -12,9 +12,11 @@ import {
   updateDoctorProfile,
   sendDoctorSms,
   getDoctorSmsJob,
+  getDoctorChats,
 } from '../lib/api';
 import { setDoctorAuth, clearDoctorAuth, isDoctorAuthenticated, getDoctorData } from '../lib/auth';
 import DoctorEducationManager from '../components/DoctorEducationManager';
+import DoctorChats from '../components/DoctorChats';
 import WhatsAppConnection from '../components/WhatsAppConnection';
 
 const RISK_COLORS = {
@@ -2360,6 +2362,7 @@ const AskAIView = () => {
 // ── Main component ────────────────────────────────────────────────
 const NAV_ITEMS = [
   { id: 'queue',    icon: 'dashboard',  label: 'Patient Queue' },
+  { id: 'chats',    icon: 'forum',      label: 'Patient chats' },
   { id: 'metrics',  icon: 'monitoring', label: 'Health Metrics' },
   { id: 'patients', icon: 'group',      label: 'Patients' },
   { id: 'sms',      icon: 'chat',       label: 'Patient SMS' },
@@ -2437,6 +2440,21 @@ const ProviderDashboard = () => {
       .catch(() => {});
   }, [loggedIn]);
 
+  // Patient chats waiting for any doctor, plus unread ones of mine (menu badge)
+  const [chatBadge, setChatBadge] = useState(0);
+  useEffect(() => {
+    if (!loggedIn) return undefined;
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      getDoctorChats()
+        .then(({ data }) => setChatBadge((data.waiting?.length || 0) + (data.mine || []).filter((c) => c.unread).length))
+        .catch(() => {});
+    };
+    check();
+    const t = setInterval(check, 30000);
+    return () => clearInterval(t);
+  }, [loggedIn]);
+
   const handleDoctorLogin = (doc) => {
     handleUpdateDoctor(doc);
     setLoggedIn(true);
@@ -2463,6 +2481,7 @@ const ProviderDashboard = () => {
 
   const VIEWS = {
     queue: QueueView,
+    chats: DoctorChats,
     metrics: MetricsView,
     patients: PatientsView,
     sms: BroadcastSmsView,
@@ -2477,6 +2496,7 @@ const ProviderDashboard = () => {
 
   const TODAY_LABELS = {
     queue: "Today's Queue",
+    chats: 'Patient chats',
     metrics: 'Health Metrics',
     patients: 'All Patients',
     sms: 'Patient SMS Messaging',
@@ -2513,6 +2533,9 @@ const ProviderDashboard = () => {
                 {item.icon}
               </span>
               {item.label}
+              {item.id === 'chats' && chatBadge > 0 && (
+                <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-secondary text-white text-[11px] font-bold flex items-center justify-center">{chatBadge}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -2557,6 +2580,9 @@ const ProviderDashboard = () => {
                 >
                   <span className="material-symbols-outlined text-lg">{item.icon}</span>
                   {item.label}
+                  {item.id === 'chats' && chatBadge > 0 && (
+                    <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-secondary text-white text-[11px] font-bold flex items-center justify-center">{chatBadge}</span>
+                  )}
                 </button>
               ))}
             </nav>
@@ -2632,8 +2658,8 @@ const ProviderDashboard = () => {
         </div>
       </main>
 
-      {/* FAB */}
-      <div className="fixed bottom-8 right-8 z-50">
+      {/* FAB (hidden on chats, where it would cover the Send button) */}
+      <div className={`fixed bottom-8 right-8 z-50 ${activeView === 'chats' ? 'hidden' : ''}`}>
         <button className="bg-primary text-white w-14 h-14 rounded-full flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-transform">
           <span className="material-symbols-outlined text-2xl">add</span>
         </button>

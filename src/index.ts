@@ -25,6 +25,8 @@ import appointmentRoutes from './modules/appointments/routes';
 import educationRoutes from './modules/education/routes';
 import providerRoutes from './modules/providers/routes';
 import adminRoutes from './modules/admin/routes';
+import { patientChatRoutes, doctorChatRoutes } from './modules/chat/routes';
+import { processChatNotifications } from './modules/chat/service';
 
 const app = express();
 
@@ -124,6 +126,19 @@ app.get('/cron/retention', async (req, res, next) => {
   }
 });
 
+// Chat with a doctor: SMS/WhatsApp for unread replies and reminders (also runs every minute below)
+app.get('/cron/chat', async (req, res, next) => {
+  try {
+    if (req.query.secret !== env.CRON_SECRET) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    res.status(200).json({ status: 'ok', ...(await processChatNotifications()) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Try the WhatsApp bot before the WhatsApp connection is set up:
 // POST /whatsapp/bot/simulate?secret=CRON_SECRET  { "from": "08012345678", "text": "hi" }
 app.post('/whatsapp/bot/simulate', async (req, res, next) => {
@@ -154,6 +169,8 @@ app.use('/symptoms', symptomRoutes);
 app.use('/alerts', alertRoutes);
 app.use('/appointments', appointmentRoutes);
 app.use('/education', educationRoutes);
+app.use('/chats', patientChatRoutes);
+app.use('/providers/chats', doctorChatRoutes); // before /providers
 app.use('/providers', providerRoutes);
 app.use('/admin', adminRoutes);
 
@@ -165,6 +182,10 @@ const PORT = parseInt(env.PORT, 10);
 
 if (env.NODE_ENV !== 'test') {
   initWhatsApp();
+  // Chat with a doctor: tell patients who left before reading a reply; remind doctors about unanswered messages
+  setInterval(() => {
+    processChatNotifications().catch((err) => logger.warn({ err }, 'Chat notifications failed'));
+  }, 60 * 1000).unref();
   app.listen(PORT, () => {
     logger.info(`🏥 9Care AI server listening on port ${PORT}`);
   });

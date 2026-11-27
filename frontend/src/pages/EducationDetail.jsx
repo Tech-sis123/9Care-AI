@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getEducationModule, markModuleComplete } from '../lib/api';
-import WhatsAppContact from '../components/WhatsAppContact';
+import ChatContact from '../components/ChatContact';
 import { MEDICAL_GLOSSARY, simplifyMedicalText, findGlossaryTerms } from '../lib/plainLanguage';
 import { getVideoSource } from '../lib/videoEmbed';
 import LessonComments from '../components/LessonComments';
@@ -992,14 +992,14 @@ const EducationDetail = () => {
           </p>
         </div>
 
-        {/* ── FLOATING WHATSAPP CONTACT WITH BUBBLE ── */}
-        <WhatsAppContact
+        {/* ── FLOATING CHAT WITH A DOCTOR ── */}
+        <ChatContact
           // On videos the comments sit just below the video: no bubble, and the button on the right
           key={isVideo ? 'video' : 'other'}
           initialBubble={!isVideo}
           side={isVideo ? 'right' : 'left'}
           bubbleText="Question about this lesson? Chat with a Doctor 👋"
-          customMessage={`Hello Doctor, I was reading the lesson on "${mod.title}" in 9Care and wanted to ask a question.`}
+          draft={`I was reading the lesson "${mod.title}" and I have a question: `}
         />
 
         {/* ── STICKY COMPLETION FOOTER ── */}
@@ -1104,15 +1104,14 @@ const EducationDetail = () => {
               {/* Modal footer */}
               <div className="p-4 bg-stone-50 border-t border-stone-200 flex items-center justify-between">
                 <p className="text-[11px] text-stone-500">Still confused about any medical term?</p>
-                <a
-                  href={`https://wa.me/2348160253713?text=${encodeURIComponent('Hello Doctor, could you please explain a medical term from the app?')}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3.5 py-2 bg-[#25D366] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs hover:opacity-95 cursor-pointer"
+                <button
+                  type="button"
+                  onClick={() => navigate('/chat', { state: { draft: 'Could you please explain this medical word: ' } })}
+                  className="px-3.5 py-2 bg-primary text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs hover:opacity-95 cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[15px]">chat</span>
-                  Ask on WhatsApp
-                </a>
+                  Ask a doctor
+                </button>
               </div>
             </div>
           </div>

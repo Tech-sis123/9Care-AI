@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getEducationModules, getPatientDashboard } from '../lib/api';
-import WhatsAppContact from '../components/WhatsAppContact';
+import ChatContact from '../components/ChatContact';
 import { stageLabel } from '../lib/delivery';
 
 const TYPE_STYLE = {
@@ -368,7 +368,7 @@ const PregnancyEducation = () => {
         </section>
 
         {/* Floating WhatsApp Contact with Speech Bubble */}
-        <WhatsAppContact bubbleText="Have questions? Chat with a Doctor 👋" />
+        <ChatContact bubbleText="Have questions? Chat with a Doctor 👋" />
       </main>
 
       {/* Bottom Navigation */}

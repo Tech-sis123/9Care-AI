@@ -3,8 +3,9 @@ import { useLocation } from 'react-router-dom';
 import { recordPatientVisit } from '../lib/api';
 import { isPatientAuthenticated } from '../lib/auth';
 
-// Don't ping more than this often from one tab; the server decides what counts as a new visit (30+ minutes away)
-const PING_EVERY_MS = 5 * 60 * 1000;
+// A heartbeat while the app is open: the server counts a new visit only after 30+ minutes away,
+// and treats her as away (a doctor's reply is then sent by SMS/WhatsApp) after 3 minutes without one
+const PING_EVERY_MS = 60 * 1000;
 let lastPing = 0;
 
 /**
@@ -18,7 +19,7 @@ const VisitTracker = () => {
     const ping = () => {
       if (!isPatientAuthenticated() || pathname.startsWith('/provider')) return;
       const now = Date.now();
-      if (now - lastPing < PING_EVERY_MS) return;
+      if (now - lastPing < PING_EVERY_MS - 10000) return; // a little slack so each heartbeat gets through
       lastPing = now;
       recordPatientVisit(pathname).catch(() => {});
     };
@@ -27,7 +28,11 @@ const VisitTracker = () => {
       if (document.visibilityState === 'visible') ping();
     };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    const heartbeat = setInterval(onVisible, PING_EVERY_MS);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(heartbeat);
+    };
   }, [pathname]);
 
   return null;
