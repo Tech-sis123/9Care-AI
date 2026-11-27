@@ -1,19 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Bell, CalendarDays, CalendarCheck,
+  Bell, CalendarDays,
   BookOpen, AlertTriangle, ClipboardList, Home, Calendar,
-  User, ChevronRight, Heart, Bot, Send, X,
+  User, ChevronRight, Heart, Bot, Send, X, MessageCircle, Sparkles, Video,
 } from 'lucide-react';
 import { getPatientDashboard, getPatientMe, askPatientAI } from '../lib/api';
 import { getPatientData, isPatientAuthenticated } from '../lib/auth';
 import { TOUR_SHOWN_KEY, useTour } from '../lib/tour';
-import WhatsAppContact from '../components/WhatsAppContact';
 import EmailPrompt from '../components/EmailPrompt';
 import DeliveryModal from '../components/DeliveryModal';
 import WhatsAppNumberModal from '../components/WhatsAppNumberModal';
 import DateOfBirthModal from '../components/DateOfBirthModal';
 import { POSTPARTUM_DAYS } from '../lib/delivery';
+import { supportWhatsappHref } from '../lib/whatsapp';
 
 const AIChatPanel = ({ onClose }) => {
   const [messages, setMessages] = useState([
@@ -435,93 +435,93 @@ const PatientDashboard = () => {
           </section>
         )}
 
-        {/* Next Appointment Card */}
-        <section className="bg-surface-container-lowest rounded-xl p-6 card-shadow border border-surface-container">
-          <div className="flex gap-4 mb-6">
-            <div className="w-12 h-12 bg-surface-container-low rounded-lg flex items-center justify-center">
-              <CalendarDays className="w-5 h-5 text-primary" />
-            </div>
-            <div>
-              <h3 className="font-label-sm text-outline uppercase mb-1">Next Appointment</h3>
-              <p className="font-headline-md text-lg text-primary">
-                {nextApptLabel || 'No upcoming appointment'}
-              </p>
-            </div>
-          </div>
-          <div className="space-y-1 mb-6 pl-16">
-            <p className="font-body-md text-on-surface">
-              {nextAppt?.doctor?.name ? (nextAppt.doctor.name.toLowerCase().startsWith('dr') ? nextAppt.doctor.name : `Dr. ${nextAppt.doctor.name}`) : (nextApptLabel ? 'Your clinician' : '—')}
-            </p>
-            <p className="font-body-md text-on-surface-variant text-sm">
-              {nextAppt?.location || (nextApptLabel ? 'ANC Clinic' : 'Book a visit when you are ready')}
-            </p>
-          </div>
-          <div className="flex gap-3 pl-16">
-            <button
-              type="button"
-              onClick={() => navigate('/appointments', { state: { appointment_id: nextAppt?.id, doctor_id: nextAppt?.doctor_id } })}
-              className="px-4 py-2 border border-outline rounded-lg text-sm font-label-sm text-on-surface-variant hover:bg-surface-container transition-colors"
-            >
-              {nextApptLabel ? 'Reschedule' : 'Book appointment'}
-            </button>
-            <button className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-label-sm hover:opacity-90 transition-opacity">
-              Get directions
-            </button>
-          </div>
-        </section>
-
-        {/* Education Nudge */}
-        <section className="bg-primary rounded-xl p-6 card-shadow relative overflow-hidden">
-          <div className="relative z-10">
-            <div className="flex items-center gap-2 text-white/70 font-label-sm text-xs mb-2">
-              <span>
-                {loadingEga
-                  ? 'Weekly tip'
-                  : delivered
-                    ? 'Postpartum tip'
-                    : weeks != null
-                    ? `Week ${weeks} tip`
-                    : 'Pregnancy tip'}
-              </span>
-              <BookOpen className="w-3 h-3" />
-            </div>
-            <h3 className="font-headline-md text-xl text-white mb-4 max-w-[200px]">
-              {eduModule?.title || (delivered ? 'Caring for yourself after delivery' : 'What happens to your body this week?')}
-            </h3>
-            <button onClick={() => navigate('/education')} className="text-white font-label-sm text-sm underline underline-offset-4">
-              Read full article
-            </button>
-          </div>
-          <div className="absolute right-0 bottom-0 top-0 w-1/2">
+        {/* This week's tip */}
+        <button
+          type="button"
+          data-tour="learn"
+          onClick={() => navigate(eduModule?.id ? `/education/${eduModule.id}` : '/education')}
+          className="group w-full text-left bg-primary rounded-2xl p-6 card-shadow relative overflow-hidden transition-transform active:scale-[0.99]"
+        >
+          <div className="absolute right-0 bottom-0 top-0 w-1/2" aria-hidden>
             <img
               className="w-full h-full object-cover opacity-40 mix-blend-overlay"
-              alt="Expectant mother's hands on belly"
+              alt=""
               src="https://lh3.googleusercontent.com/aida-public/AB6AXuA5HHI9tMOcn_iIL9yyXOxfjbRdmAe3YRJb7vslOBZzelayBjtLz-Ez5iW2AfuXYgrnJ4-eFLj2sUpvtmDLe_PadQK3DsJuf9eiqpU7gxuO7OCJOXM9b-UZ3965xwiJffo3bmlAOA8CTX6cmss20jb_I7hqEDwGDBZ3EtbnTSNcAeEky2UPy_e7Yc7BZkm1iJmdH6U8_UiRPixcbo6YPEQ31QwCyOObcWtbOj8h_TYImZyFYBkNwxqKpg0L2IKUIbhlEwZxx1pcFq8"
             />
           </div>
-        </section>
+          <div className="relative z-10 max-w-[78%]">
+            <span className="inline-flex items-center gap-1.5 bg-white/15 text-white text-xs font-semibold px-3 py-1 rounded-full mb-3">
+              <BookOpen className="w-3.5 h-3.5" />
+              {loadingEga
+                ? 'Weekly tip'
+                : delivered
+                  ? 'Postpartum tip'
+                  : weeks != null
+                  ? `Week ${weeks} tip`
+                  : 'Pregnancy tip'}
+            </span>
+            <h3 className="font-headline-md text-2xl leading-snug text-white">
+              {eduModule?.title || (delivered ? 'Caring for yourself after delivery' : 'What happens to your body this week?')}
+            </h3>
+            {eduModule?.summary && <p className="text-sm text-white/80 mt-2 line-clamp-2">{eduModule.summary}</p>}
+            <span className="mt-4 inline-flex items-center gap-1 bg-white text-primary text-sm font-semibold px-4 py-2 rounded-full shadow-sm group-hover:gap-2 transition-all">
+              Read full article
+              <ChevronRight className="w-4 h-4" />
+            </span>
+          </div>
+        </button>
 
-        {/* Quick Actions Grid */}
+        {/* Chat with a doctor (the clinic's WhatsApp) */}
+        <a
+          href={supportWhatsappHref(dashData?.support_whatsapp)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group flex items-center gap-4 bg-surface-container-lowest rounded-2xl p-5 card-shadow border-2 border-primary/40 hover:border-primary transition-colors active:scale-[0.99]"
+        >
+          <span className="w-12 h-12 rounded-full bg-[#25D366]/15 flex items-center justify-center shrink-0">
+            <MessageCircle className="w-6 h-6 text-[#128C4A]" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-headline-md text-lg text-on-surface">Chat with a doctor</span>
+            <span className="block text-sm text-on-surface-variant">Need help? Send a message on WhatsApp</span>
+          </span>
+          <ChevronRight className="w-5 h-5 text-primary shrink-0 group-hover:translate-x-0.5 transition-transform" />
+        </a>
+
+        {/* Ask 9Care AI */}
+        <button
+          type="button"
+          onClick={() => setShowAI(true)}
+          className="group w-full text-left flex items-center gap-4 bg-gradient-to-br from-tertiary-fixed to-surface-container-lowest rounded-2xl p-5 card-shadow border border-primary/15 hover:border-primary/40 transition-colors active:scale-[0.99]"
+        >
+          <span className="w-12 h-12 rounded-full bg-primary flex items-center justify-center shrink-0 shadow-sm">
+            <Sparkles className="w-6 h-6 text-white" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-headline-md text-lg text-on-surface">Ask 9Care AI</span>
+            <span className="block text-sm text-on-surface-variant">Get instant answers, any time of day</span>
+          </span>
+          <ChevronRight className="w-5 h-5 text-primary shrink-0 group-hover:translate-x-0.5 transition-transform" />
+        </button>
+
+        {/* Virtual consultations and records */}
         <section className="grid grid-cols-2 gap-4">
-          <button data-tour="book-appointment" onClick={() => navigate('/appointments')} className="bg-surface-container-lowest p-4 rounded-xl card-shadow border border-surface-container flex flex-col items-center gap-3 text-center transition-transform active:scale-95 hover:border-primary/20 hover:shadow-md">
+          {/* Not available yet: shown dimmed */}
+          <div
+            aria-disabled="true"
+            className="bg-surface-container-lowest p-4 rounded-xl border border-surface-container flex flex-col items-center gap-2 text-center opacity-50 cursor-not-allowed select-none"
+          >
             <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
-              <CalendarCheck className="w-5 h-5 text-primary" />
+              <Video className="w-5 h-5 text-primary" />
             </div>
-            <span className="font-label-sm text-xs text-on-surface">Book appointment</span>
-          </button>
-          <button data-tour="learn" onClick={() => navigate('/education')} className="bg-surface-container-lowest p-4 rounded-xl card-shadow border border-surface-container flex flex-col items-center gap-3 text-center transition-transform active:scale-95 hover:border-primary/20 hover:shadow-md">
-            <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
-              <BookOpen className="w-5 h-5 text-primary" />
-            </div>
-            <span className="font-label-sm text-xs text-on-surface">Learn</span>
-          </button>
-          <button data-tour="report-symptoms" onClick={() => navigate('/emergency')} className="bg-[#FCEBEB] p-4 rounded-xl card-shadow border border-secondary/20 flex flex-col items-center gap-3 text-center transition-transform active:scale-95 hover:bg-secondary/10">
-            <div className="w-10 h-10 bg-secondary/10 rounded-full flex items-center justify-center">
-              <AlertTriangle className="w-5 h-5 text-secondary" />
-            </div>
-            <span className="font-label-sm text-xs text-secondary">Report symptoms</span>
-          </button>
-          <button className="bg-surface-container-lowest p-4 rounded-xl card-shadow border border-surface-container flex flex-col items-center gap-3 text-center transition-transform active:scale-95 hover:border-primary/20 hover:shadow-md">
+            <span className="font-label-sm text-xs text-on-surface">Virtual consultations</span>
+            <span className="text-[10px] text-outline">Coming soon</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/profile')}
+            className="bg-surface-container-lowest p-4 rounded-xl card-shadow border border-surface-container flex flex-col items-center gap-2 text-center transition-transform active:scale-95 hover:border-primary/20 hover:shadow-md"
+          >
             <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
               <ClipboardList className="w-5 h-5 text-primary" />
             </div>
@@ -529,38 +529,58 @@ const PatientDashboard = () => {
           </button>
         </section>
 
-        {/* Recent Activity */}
-        <section className="space-y-4">
-          <div className="flex justify-between items-center">
-            <h3 className="font-headline-md text-lg text-primary">Recent Activity</h3>
-            <button className="text-xs font-label-sm text-outline hover:text-primary">View all</button>
-          </div>
-          <div className="bg-surface-container-lowest rounded-xl card-shadow border border-surface-container overflow-hidden">
-            <div className="divide-y divide-surface-container">
-              <div className="p-4 flex items-center gap-4">
-                <div className="w-2 h-2 rounded-full bg-primary/40"></div>
-                <div>
-                  <p className="font-body-md text-sm text-on-surface">Health check completed</p>
-                  <p className="text-[10px] text-outline">2 hours ago</p>
-                </div>
+        {/* Report symptoms */}
+        <button
+          type="button"
+          data-tour="report-symptoms"
+          onClick={() => navigate('/emergency')}
+          className="w-full bg-[#FCEBEB] py-4 px-5 rounded-xl card-shadow border border-secondary/20 flex items-center justify-center gap-2 transition-transform active:scale-[0.99] hover:bg-secondary/10"
+        >
+          <AlertTriangle className="w-5 h-5 text-secondary" />
+          <span className="font-label-sm text-sm font-semibold text-secondary">Report symptoms</span>
+        </button>
+
+        {/* Next appointment: booking with doctors isn't open yet, so with none booked the card is dimmed */}
+        {nextApptLabel ? (
+          <section className="bg-surface-container-lowest rounded-xl p-5 card-shadow border border-surface-container">
+            <div className="flex items-center gap-4 mb-4">
+              <div className="w-11 h-11 bg-surface-container-low rounded-lg flex items-center justify-center shrink-0">
+                <CalendarDays className="w-5 h-5 text-primary" />
               </div>
-              <div className="p-4 flex items-center gap-4">
-                <div className="w-2 h-2 rounded-full bg-primary/40"></div>
-                <div>
-                  <p className="font-body-md text-sm text-on-surface">Appointment booked</p>
-                  <p className="text-[10px] text-outline">Yesterday, 4:15 PM</p>
-                </div>
-              </div>
-              <div className="p-4 flex items-center gap-4">
-                <div className="w-2 h-2 rounded-full bg-primary/40"></div>
-                <div>
-                  <p className="font-body-md text-sm text-on-surface">Module 3 watched</p>
-                  <p className="text-[10px] text-outline">Monday, 10:20 AM</p>
-                </div>
+              <div className="min-w-0">
+                <p className="font-label-sm text-outline text-xs uppercase">Next appointment</p>
+                <p className="font-headline-md text-lg text-primary">{nextApptLabel}</p>
+                {nextAppt?.doctor?.name && (
+                  <p className="text-sm text-on-surface-variant">
+                    {nextAppt.doctor.name.toLowerCase().startsWith('dr') ? nextAppt.doctor.name : `Dr. ${nextAppt.doctor.name}`}
+                  </p>
+                )}
               </div>
             </div>
-          </div>
-        </section>
+            <button
+              type="button"
+              onClick={() => navigate('/appointments', { state: { appointment_id: nextAppt?.id, doctor_id: nextAppt?.doctor_id } })}
+              className="w-full py-2.5 border border-outline rounded-lg text-sm font-label-sm text-on-surface-variant hover:bg-surface-container transition-colors"
+            >
+              Reschedule
+            </button>
+          </section>
+        ) : (
+          <section aria-disabled="true" className="bg-surface-container-lowest rounded-xl p-5 border border-surface-container opacity-50 select-none">
+            <div className="flex items-center gap-4 mb-4">
+              <div className="w-11 h-11 bg-surface-container-low rounded-lg flex items-center justify-center shrink-0">
+                <CalendarDays className="w-5 h-5 text-outline" />
+              </div>
+              <div>
+                <p className="font-label-sm text-outline text-xs uppercase">Next appointment</p>
+                <p className="font-headline-md text-lg text-on-surface-variant">No upcoming appointment</p>
+              </div>
+            </div>
+            <button type="button" disabled className="w-full py-2.5 border border-outline-variant rounded-lg text-sm font-label-sm text-outline cursor-not-allowed">
+              Reschedule
+            </button>
+          </section>
+        )}
       </main>
 
       {/* Footer Copyright */}
@@ -613,19 +633,8 @@ const PatientDashboard = () => {
         </div>
       </nav>
 
-      {/* Floating AI button */}
-      <button
-        onClick={() => setShowAI(true)}
-        className="fixed bottom-24 right-5 z-50 w-14 h-14 bg-primary rounded-full shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
-        aria-label="Ask AI"
-      >
-        <Bot className="w-6 h-6 text-white" />
-      </button>
-
       {/* AI Chat Panel */}
       {showAI && <AIChatPanel onClose={() => setShowAI(false)} />}
-
-      <WhatsAppContact number={dashData?.support_whatsapp} />
 
       {popup === 'dob' ? (
         <DateOfBirthModal

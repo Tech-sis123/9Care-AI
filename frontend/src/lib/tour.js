@@ -20,12 +20,7 @@ export const TOUR_STEPS = [
     text: 'Tap here for videos and tips that match your stage of pregnancy.',
     postpartumText: 'Tap here for videos and tips for you and your baby.',
   },
-  {
-    id: 'appointments',
-    route: '/dashboard',
-    targets: ['book-appointment'],
-    text: 'Tap here to book an appointment or see your upcoming ones.',
-  },
+  // 'Tap here to book an appointment or see your upcoming ones.' comes back when booking with doctors opens
   {
     id: 'profile',
     route: '/dashboard',

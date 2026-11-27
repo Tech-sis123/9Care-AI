@@ -1,8 +1,5 @@
 import React, { useState } from 'react';
-
-const PLACEHOLDER = '2348160253713';
-
-const digitsOf = (value) => String(value || '').replace(/\D/g, '');
+import { supportWhatsappHref } from '../lib/whatsapp';
 
 /**
  * Floating WhatsApp button with interactive speech bubble on top.
@@ -11,13 +8,7 @@ const digitsOf = (value) => String(value || '').replace(/\D/g, '');
 export default function WhatsAppContact({ number, customMessage, bubbleText, initialBubble = true, side = 'left' }) {
   const [showBubble, setShowBubble] = useState(initialBubble);
 
-  const digits =
-    digitsOf(number) ||
-    digitsOf(import.meta.env.VITE_SUPPORT_WHATSAPP) ||
-    PLACEHOLDER;
-
-  const defaultMessage = customMessage || 'Hello Doctor, I need help with 9Care.';
-  const href = `https://wa.me/${digits}?text=${encodeURIComponent(defaultMessage)}`;
+  const href = supportWhatsappHref(number, customMessage || undefined);
 
   return (
     <div className={`fixed bottom-24 z-50 flex flex-col select-none ${side === 'right' ? 'right-5 items-end' : 'left-5 items-start'}`}>
