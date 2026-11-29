@@ -643,7 +643,7 @@ const PatientDetailPanel = () => {
     );
   }
 
-  if (!activePatient && queryPatientId) {
+  if (!isReal) {
     return (
       <div className="bg-background text-on-surface font-body-md min-h-screen flex flex-col items-center justify-center p-6 text-center">
         <p className="text-lg font-bold text-on-surface mb-2">Patient not found</p>

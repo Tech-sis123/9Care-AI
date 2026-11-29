@@ -101,12 +101,6 @@ const EmergencyReporting = () => {
               About
             </a>
           </div>
-          <div className="flex items-center gap-4">
-            <span className="font-serif text-lg font-medium text-amber-900">EN | Pidgin</span>
-            <button className="bg-primary text-on-primary px-6 py-2 rounded-lg font-bold hover:opacity-80 active:scale-95 transition-all">
-              Get Started
-            </button>
-          </div>
         </nav>
       </header>
 

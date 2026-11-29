@@ -275,7 +275,9 @@ const BookAppointment = () => {
               <AlertTriangle className="w-5 h-5" />
             </div>
             <div>
-              <p className="font-bold text-sm">Please contact 081012345678 if urgent</p>
+              <p className="font-bold text-sm">
+                If it is urgent, call <a href="tel:+2347064233429" className="underline">0706 423 3429</a>. In an emergency, go to the nearest hospital.
+              </p>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-3">
