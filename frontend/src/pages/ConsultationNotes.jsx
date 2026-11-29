@@ -460,6 +460,8 @@ const ConsultationNotes = ({
   saving,
   onBack,
   onSave,
+  /** "Book next visit": the last step of the consultation */
+  nextVisit = null,
 }) => {
   const [section, setSection] = useState(null);
   const current = SECTIONS.find((s) => s.key === section);
@@ -486,6 +488,7 @@ const ConsultationNotes = ({
               <span className="material-symbols-outlined text-on-surface-variant">chevron_right</span>
             </button>
           ))}
+          {nextVisit && <div className="pt-3">{nextVisit}</div>}
         </div>
       </ScreenShell>
     );

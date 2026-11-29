@@ -551,7 +551,8 @@ const PatientDetailPanel = () => {
       try {
         const payload = buildReviewPayload(snap);
         Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k]);
-        await updateDoctorPregnancy(passedPatient.id, payload);
+        // The loaded patient: tapped from a list (passedPatient) or opened from a link (?id=)
+        await updateDoctorPregnancy(activePatient.id, payload);
         if (manual && appointment_id && String(snap.consult?.important_remarks || '').trim()) {
           try {
             await saveVisitNotes(appointment_id, snap.consult.important_remarks, { complete: false });
@@ -576,7 +577,7 @@ const PatientDetailPanel = () => {
         if (manual) setSaving(false);
       }
     },
-    [isReal, patientKey, passedPatient?.id, appointment_id, reloadPatient, buildReviewPayload]
+    [isReal, patientKey, activePatient?.id, appointment_id, reloadPatient, buildReviewPayload]
   );
   persistToServerRef.current = persistToServer;
 
@@ -636,6 +637,15 @@ const PatientDetailPanel = () => {
   const notesFilledCount = countFilledConsult(consult);
   const bookingFilled = bookingHasAnyValue(booking);
 
+  // Book next visit: on the chart and at the end of Consultation notes (the last step of a visit)
+  const nextVisitCard = isReal ? (
+    <NextVisitCard
+      patientId={activePatient.id}
+      bookings={fullPatient?.booking_history}
+      onBooked={() => reloadPatient()}
+    />
+  ) : null;
+
   if (loadingDirect) {
     return (
       <div className="bg-background text-on-surface font-body-md min-h-screen flex items-center justify-center">
@@ -689,6 +699,7 @@ const PatientDetailPanel = () => {
         saving={saving}
         onBack={() => setClinicScreen('chart')}
         onSave={handleSaveReview}
+        nextVisit={nextVisitCard}
       />
     );
   }
@@ -1082,15 +1093,7 @@ const PatientDetailPanel = () => {
         />
 
         {/* 4. Book next visit (1, 2, 4 weeks or typed weeks/days) */}
-        {isReal && (
-          <NextVisitCard
-            patientId={activePatient.id}
-            upcoming={(fullPatient?.booking_history || [])
-              .filter((a) => a.status === 'booked' && new Date(a.slot_start) > new Date())
-              .sort((a, b) => new Date(a.slot_start) - new Date(b.slot_start))[0]}
-            onBooked={() => reloadPatient()}
-          />
-        )}
+        {nextVisitCard}
 
         {saveMsg && (
           <p

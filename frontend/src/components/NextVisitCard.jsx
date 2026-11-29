@@ -25,7 +25,16 @@ function previewDate({ weeks, days, time }) {
  * Book next visit (doctor): 1, 2 or 4 weeks, or a typed number of weeks or days.
  * Moves her upcoming visit if she has one; she sees it on her home screen and can reschedule.
  */
-const NextVisitCard = ({ patientId, upcoming, onBooked }) => {
+const NextVisitCard = ({ patientId, bookings, onBooked }) => {
+  // Her next booked visit, if any (moved rather than duplicated when the doctor books again)
+  const [now] = useState(Date.now);
+  const upcoming = useMemo(
+    () =>
+      (bookings || [])
+        .filter((a) => a.status === 'booked' && Date.parse(a.slot_start) > now)
+        .sort((a, b) => Date.parse(a.slot_start) - Date.parse(b.slot_start))[0],
+    [bookings, now]
+  );
   const [preset, setPreset] = useState('2w');
   const [amount, setAmount] = useState('');
   const [unit, setUnit] = useState('weeks');
