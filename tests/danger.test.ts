@@ -159,7 +159,14 @@ describe('Danger Alert Pipeline Integration', () => {
       language_preference: 'en',
       created_at: new Date(),
       pregnancies: [],
-    });
+      risk_assessments: [{ tier: 'HIGH' }],
+      intake_responses: [
+        { question_key: 'previous_csection', answer: 'yes' },
+        { question_key: 'child_1_delivery_mode', answer: 'cs' },
+        { question_key: 'child_2_delivery_mode', answer: 'cs' },
+        { question_key: 'hypertension', answer: 'yes' },
+      ],
+    } as any);
     vi.mocked(prisma.symptom.create).mockResolvedValue({} as any);
     vi.mocked(prisma.doctor.findUnique).mockResolvedValue({
       id: 'doctor-uuid-999',
@@ -197,21 +204,29 @@ describe('Danger Alert Pipeline Integration', () => {
     // Assertion 1: Postgres DangerAlert Row Written
     expect(prisma.dangerAlert.create).toHaveBeenCalled();
 
-    // Assertion 2: SMS sent via Termii to Patient
-    expect(termiiService.sendSMS).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: '+2348012345678',
-        sms: expect.stringContaining('Vaginal bleeding'),
-      })
-    );
+    // Assertion 2: the patient's SMS: what she reported and to go to hospital, no clinical terms
+    const smsCalls = vi.mocked(termiiService.sendSMS).mock.calls.map((c) => c[0] as { to: string; sms: string });
+    const patientSms = smsCalls.find((c) => c.to === '+2348012345678')!;
+    expect(patientSms.sms).toMatch(/You reported vaginal bleeding/i);
+    expect(patientSms.sms).toMatch(/go to the nearest hospital now/i);
+    expect(patientSms.sms).not.toMatch(/Danger signs|History|Risk/);
 
-    // Assertion 3: WhatsApp message sent via Meta API
+    // Assertion 3: WhatsApp message to the patient, same plain wording
     expect(whatsappService.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         to: '+2348012345678',
-        message: expect.stringContaining('Vaginal bleeding'),
+        message: patientSms.sms,
       })
     );
+
+    // The doctor's SMS carries the clinical detail and her history
+    const doctorSms = smsCalls.find((c) => c.to === '+2348099999999')!;
+    expect(doctorSms.sms).toMatch(/Jane Doe, 26y/);
+    expect(doctorSms.sms).toMatch(/Reported: vaginal bleeding \(moderate\)/);
+    expect(doctorSms.sms).toMatch(/Danger signs:/);
+    expect(doctorSms.sms).toMatch(/Previous C-section x2/);
+    expect(doctorSms.sms).toMatch(/Conditions: hypertension/);
+    expect(doctorSms.sms).toMatch(/Risk: HIGH/);
 
     // Assertion 4: Redis LPUSH and PUBLISH to doctor
     expect(redis.lpush).toHaveBeenCalledWith(

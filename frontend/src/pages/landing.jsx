@@ -44,9 +44,6 @@ const Landing = () => {
             </a>
           </div>
           <div className="flex items-center gap-4">
-            <button className="hidden lg:block px-4 py-1.5 rounded-full border border-outline font-label-sm text-sm uppercase tracking-widest text-primary">
-              EN | Pidgin
-            </button>
             <button
               onClick={() => navigate('/register?mode=login')}
               className="hidden sm:block text-primary font-body-md font-bold px-3 py-2 hover:opacity-80"

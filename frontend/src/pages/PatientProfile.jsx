@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getPatientMe, setPatientCredentials, upsertProfile, withdrawWhatsappConsent, giveAiConsent } from '../lib/api';
-import { AI_CONSENT_TEXT, rememberConsent } from '../lib/aiConsent';
+import { getPatientMe, setPatientCredentials, upsertProfile, withdrawWhatsappConsent } from '../lib/api';
+import { AI_CONSENT_TEXT } from '../lib/aiConsent';
 import { getPatientData, setPatientAuth, clearPatientAuth } from '../lib/auth';
 import ChatContact from '../components/ChatContact';
 import EmailPrompt from '../components/EmailPrompt';
@@ -11,6 +11,7 @@ import { formatWhatsappNumber } from '../lib/whatsapp';
 import DateOfBirthField from '../components/DateOfBirthField';
 import { useTour } from '../lib/tour';
 import { dateOfBirthIso, splitDateOfBirth, DATE_OF_BIRTH_ERROR } from '../lib/dateOfBirth';
+import PatientBottomNav from '../components/PatientBottomNav';
 
 /** "15 Aug 1996 (30 years)"; older accounts may only have an age. */
 // Customer support: WhatsApp and phone (doctor chats happen on 9Care itself)
@@ -30,19 +31,18 @@ const formatDateOfBirth = (dateOfBirth, age) => {
 };
 
 const InfoRow = ({ label, value, icon }) => (
-  <div className="flex items-center justify-between py-4 border-b border-outline-variant/20 last:border-0">
-    <div className="flex items-center gap-3">
+  <div className="flex items-center justify-between gap-4 py-4 border-b border-outline-variant/20 last:border-0">
+    <div className="flex items-center gap-3 shrink-0">
       <span className="material-symbols-outlined text-primary/60 text-base">{icon}</span>
       <span className="font-body-md text-on-surface-variant text-sm">{label}</span>
     </div>
-    <span className="font-body-md text-on-surface font-medium">{value}</span>
+    <span className="font-body-md text-on-surface font-medium text-right break-words min-w-0">{value}</span>
   </div>
 );
 
 const PatientProfile = () => {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
-  const [lang, setLang] = useState('EN');
   const [patient, setPatient] = useState(getPatientData());
   const [editForm, setEditForm] = useState({
     name: '',
@@ -461,11 +461,25 @@ const PatientProfile = () => {
                   }
                   icon="mail"
                 />
-                <InfoRow label="Language"      value={lang}                                              icon="translate" />
                 <InfoRow label="Address"       value={patient?.address || '—'}                          icon="location_on" />
                 <InfoRow label="Occupation"    value={patient?.occupation || '—'}                       icon="work" />
               </>
             )}
+          </div>
+        </section>
+
+        {/* Health Info */}
+        <section className="bg-white rounded-xl card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-outline-variant/20">
+            <p className="font-label-sm text-on-surface-variant text-xs uppercase tracking-widest">Health Profile</p>
+          </div>
+          <div className="px-6">
+            <InfoRow label="Blood Group"   value={pregnancy?.blood_group || patient?.blood_group || '—'}  icon="bloodtype" />
+            <InfoRow label="Rhesus"        value={pregnancy?.rhesus || patient?.rhesus || '—'}            icon="bloodtype" />
+            <InfoRow label="Genotype"      value={pregnancy?.genotype || patient?.genotype || '—'}         icon="genetics" />
+            <InfoRow label="PCV"           value={pregnancy?.pcv ? `${pregnancy.pcv}%` : patient?.pcv || '—'} icon="science" />
+            <InfoRow label="Malaria Parasite (MP)" value={pregnancy?.mp || patient?.mp || '—'}             icon="bug_report" />
+            {/* Risk level removed from profile summary per design */}
           </div>
         </section>
 
@@ -486,12 +500,6 @@ const PatientProfile = () => {
             <InfoRow label="Updates on WhatsApp" value={whatsapp?.consent ? 'On' : 'Off'} icon="notifications" />
           </div>
           <div className="px-6 pb-5 pt-1 flex flex-col gap-3">
-            {whatsapp?.consent && whatsapp.consent_at && (
-              <p className="text-xs text-on-surface-variant">
-                You agreed on {new Date(whatsapp.consent_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} to
-                receive educational updates and appointment reminders on WhatsApp.
-              </p>
-            )}
             <button
               type="button"
               data-tour="whatsapp"
@@ -536,6 +544,37 @@ const PatientProfile = () => {
           </div>
         </section>
 
+        {/* Emergency Contact */}
+        <section className="bg-white rounded-xl card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-outline-variant/20">
+            <p className="font-label-sm text-on-surface-variant text-xs uppercase tracking-widest">Emergency Contact</p>
+          </div>
+          <div className="px-6">
+            {editing ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="font-label-sm text-xs text-on-surface-variant">Name</label>
+                  <input className="w-full px-3 py-2 rounded-xl border mt-1" value={editForm.emergency_contact_name} onChange={e => handleEditChange('emergency_contact_name', e.target.value)} />
+                </div>
+                <div>
+                  <label className="font-label-sm text-xs text-on-surface-variant">Relationship</label>
+                  <input className="w-full px-3 py-2 rounded-xl border mt-1" value={editForm.emergency_contact_relationship} onChange={e => handleEditChange('emergency_contact_relationship', e.target.value)} />
+                </div>
+                <div>
+                  <label className="font-label-sm text-xs text-on-surface-variant">Phone</label>
+                  <input className="w-full px-3 py-2 rounded-xl border mt-1" value={editForm.emergency_contact_phone} onChange={e => handleEditChange('emergency_contact_phone', e.target.value)} />
+                </div>
+              </div>
+            ) : (
+              <>
+                <InfoRow label="Name" value={patient?.emergency_contact_name || '—'} icon="person" />
+                <InfoRow label="Relationship" value={patient?.emergency_contact_relationship || '—'} icon="favorite" />
+                <InfoRow label="Phone" value={patient?.emergency_contact_phone || '—'} icon="phone" />
+              </>
+            )}
+          </div>
+        </section>
+
         {/* Account Security */}
         <section className="bg-white rounded-xl card-shadow overflow-hidden border border-amber-500/20">
           <div className="px-6 py-4 border-b border-outline-variant/20">
@@ -569,70 +608,6 @@ const PatientProfile = () => {
             >
               {needsPassword ? 'Set Password' : 'Change Password'}
             </button>
-          </div>
-        </section>
-
-        {/* Health Info */}
-        <section className="bg-white rounded-xl card-shadow overflow-hidden">
-          <div className="px-6 py-4 border-b border-outline-variant/20">
-            <p className="font-label-sm text-on-surface-variant text-xs uppercase tracking-widest">Health Profile</p>
-          </div>
-          <div className="px-6">
-            <InfoRow label="Blood Group"   value={pregnancy?.blood_group || patient?.blood_group || '—'}  icon="bloodtype" />
-            <InfoRow label="Rhesus"        value={pregnancy?.rhesus || patient?.rhesus || '—'}            icon="bloodtype" />
-            <InfoRow label="Genotype"      value={pregnancy?.genotype || patient?.genotype || '—'}         icon="genetics" />
-            <InfoRow label="PCV"           value={pregnancy?.pcv ? `${pregnancy.pcv}%` : patient?.pcv || '—'} icon="science" />
-            <InfoRow label="Malaria Parasite (MP)" value={pregnancy?.mp || patient?.mp || '—'}             icon="bug_report" />
-            {/* Risk level removed from profile summary per design */}
-          </div>
-        </section>
-
-        {/* Emergency Contact */}
-        <section className="bg-white rounded-xl card-shadow overflow-hidden">
-          <div className="px-6 py-4 border-b border-outline-variant/20">
-            <p className="font-label-sm text-on-surface-variant text-xs uppercase tracking-widest">Emergency Contact</p>
-          </div>
-          <div className="px-6">
-            {editing ? (
-              <div className="space-y-3">
-                <div>
-                  <label className="font-label-sm text-xs text-on-surface-variant">Name</label>
-                  <input className="w-full px-3 py-2 rounded-xl border mt-1" value={editForm.emergency_contact_name} onChange={e => handleEditChange('emergency_contact_name', e.target.value)} />
-                </div>
-                <div>
-                  <label className="font-label-sm text-xs text-on-surface-variant">Relationship</label>
-                  <input className="w-full px-3 py-2 rounded-xl border mt-1" value={editForm.emergency_contact_relationship} onChange={e => handleEditChange('emergency_contact_relationship', e.target.value)} />
-                </div>
-                <div>
-                  <label className="font-label-sm text-xs text-on-surface-variant">Phone</label>
-                  <input className="w-full px-3 py-2 rounded-xl border mt-1" value={editForm.emergency_contact_phone} onChange={e => handleEditChange('emergency_contact_phone', e.target.value)} />
-                </div>
-              </div>
-            ) : (
-              <>
-                <InfoRow label="Name" value={patient?.emergency_contact_name || '—'} icon="person" />
-                <InfoRow label="Relationship" value={patient?.emergency_contact_relationship || '—'} icon="favorite" />
-                <InfoRow label="Phone" value={patient?.emergency_contact_phone || '—'} icon="phone" />
-              </>
-            )}
-          </div>
-        </section>
-
-        {/* Language Preference */}
-        <section className="bg-white rounded-xl card-shadow p-6">
-          <p className="font-label-sm text-on-surface-variant text-xs uppercase tracking-widest mb-4">Language Preference</p>
-          <div className="flex gap-3">
-            {['EN', 'Pidgin'].map(l => (
-              <button
-                key={l}
-                onClick={() => setLang(l)}
-                className={`flex-1 py-3 rounded-xl border-2 font-body-md font-medium transition-all ${
-                  lang === l ? 'border-primary bg-tertiary-fixed text-primary' : 'border-outline-variant text-on-surface-variant hover:border-primary/30'
-                }`}
-              >
-                {l === 'EN' ? '🇬🇧 English' : '🇳🇬 Pidgin'}
-              </button>
-            ))}
           </div>
         </section>
 
@@ -674,38 +649,6 @@ const PatientProfile = () => {
           </div>
         </section>
 
-        {/* Consent: chats improve 9Care AI (readable any time) */}
-        <section className="bg-white rounded-xl card-shadow overflow-hidden">
-          <div className="px-6 py-4 border-b border-outline-variant/20">
-            <p className="font-label-sm text-on-surface-variant text-xs uppercase tracking-widest">Your messages and 9Care AI</p>
-          </div>
-          <div className="px-6 py-4 space-y-3">
-            <p className="text-sm text-on-surface leading-relaxed">{AI_CONSENT_TEXT}</p>
-            {patient?.ai_consent_at ? (
-              <p className="text-sm text-on-surface-variant flex items-center gap-2">
-                <span className="material-symbols-outlined text-emerald-600 text-lg" aria-hidden>check_circle</span>
-                You agreed on {new Date(patient.ai_consent_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.
-              </p>
-            ) : (
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const { data } = await giveAiConsent();
-                    rememberConsent();
-                    setPatient((p) => ({ ...p, ai_consent_at: data.ai_consent_at }));
-                  } catch {
-                    showToast('error', 'Could not save. Please try again.');
-                  }
-                }}
-                className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-semibold"
-              >
-                I agree
-              </button>
-            )}
-          </div>
-        </section>
-
         {/* Assigned Clinic */}
         <section className="bg-white rounded-xl card-shadow overflow-hidden">
           <div className="px-6 py-4 border-b border-outline-variant/20">
@@ -718,7 +661,8 @@ const PatientProfile = () => {
             <div>
               <p className="font-body-md font-bold text-on-surface">ANC Clinic B</p>
               <p className="font-body-md text-on-surface-variant text-sm">Partner Hospitals</p>
-              <p className="font-label-sm text-outline text-xs mt-1">{patient?.primary_doctor?.name || 'Dr. Adaeze Nwankwo'} · Obstetrician</p>
+              {/* Doctor left as a dash until patients are assigned at each partner hospital */}
+              <p className="font-label-sm text-outline text-xs mt-1">Doctor: {patient?.primary_doctor?.name || '—'}</p>
             </div>
           </div>
         </section>
@@ -761,29 +705,13 @@ const PatientProfile = () => {
             <span className="material-symbols-outlined text-secondary/50 group-hover:text-secondary transition-colors">chevron_right</span>
           </button>
         </div>
+        {/* How her messages are used (agreed before her first chat) */}
+        <p className="pt-2 text-center text-xs italic text-on-surface-variant/60 leading-relaxed px-4">{AI_CONSENT_TEXT}</p>
+
       </main>
 
       {/* Bottom nav */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-surface-container z-50 px-6 py-3 pb-8">
-        <div className="max-w-[640px] mx-auto flex justify-between items-center">
-          <button onClick={() => navigate('/dashboard')} className="flex flex-col items-center gap-1 text-outline hover:text-primary transition-colors">
-            <span className="material-symbols-outlined">home</span>
-            <span className="text-[10px] font-label-sm">Home</span>
-          </button>
-          <button onClick={() => navigate('/appointments')} className="flex flex-col items-center gap-1 text-outline hover:text-primary transition-colors">
-            <span className="material-symbols-outlined">calendar_month</span>
-            <span className="text-[10px] font-label-sm">Appointments</span>
-          </button>
-          <button onClick={() => navigate('/education')} className="flex flex-col items-center gap-1 text-outline hover:text-primary transition-colors">
-            <span className="material-symbols-outlined">auto_stories</span>
-            <span className="text-[10px] font-label-sm">Learn</span>
-          </button>
-          <button className="flex flex-col items-center gap-1 text-primary">
-            <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>person</span>
-            <span className="text-[10px] font-label-sm text-primary">Profile</span>
-          </button>
-        </div>
-      </nav>
+      <PatientBottomNav active="profile" />
       {/* Set/Change Password Modal */}
       {showPasswordModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">

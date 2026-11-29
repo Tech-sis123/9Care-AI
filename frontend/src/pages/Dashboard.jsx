@@ -1,9 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Bell, CalendarDays,
-  BookOpen, AlertTriangle, ClipboardList, Home, Calendar,
-  User, ChevronRight, Heart, Bot, Send, X, MessageCircle, Sparkles, Video,
+  Bell, CalendarDays, BookOpen, AlertTriangle, ClipboardList, ChevronRight, Heart, Bot, Send, X, MessageCircle, Sparkles, Video,
 } from 'lucide-react';
 import { getPatientDashboard, getPatientMe, askPatientAI, getChatUnread } from '../lib/api';
 import { getPatientData, isPatientAuthenticated } from '../lib/auth';
@@ -15,6 +13,8 @@ import DateOfBirthModal from '../components/DateOfBirthModal';
 import { POSTPARTUM_DAYS } from '../lib/delivery';
 import { useAiConsent } from '../lib/aiConsent';
 import ConsentNotice from '../components/ConsentNotice';
+import ChatContact from '../components/ChatContact';
+import PatientBottomNav from '../components/PatientBottomNav';
 
 const AIChatPanel = ({ onClose }) => {
   const [messages, setMessages] = useState([
@@ -73,7 +73,6 @@ const AIChatPanel = ({ onClose }) => {
             </div>
             <div>
               <p className="font-headline-md text-sm text-primary">9Care AI</p>
-              <p className="font-label-sm text-[10px] text-outline">Powered by Groq · Not medical advice</p>
             </div>
           </div>
           <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-container">
@@ -155,7 +154,12 @@ const PatientDashboard = () => {
   const navigate = useNavigate();
   const [dashData, setDashData] = useState(null);
   const [patientData, setPatientData] = useState(getPatientData());
-  const [showAI, setShowAI] = useState(false);
+  // "Ask AI" in the bottom menu of another page lands here and opens the AI chat
+  const location = useLocation();
+  const [showAI, setShowAI] = useState(() => !!location.state?.openAI);
+  useEffect(() => {
+    if (location.state?.openAI) navigate('/dashboard', { replace: true, state: null });
+  }, [location.state, navigate]);
   const [loadingEga, setLoadingEga] = useState(true);
   const [showEmailPrompt, setShowEmailPrompt] = useState(false);
   // null | 'prompt' (Have you delivered?) | 'form'
@@ -309,9 +313,9 @@ const PatientDashboard = () => {
   return (
     <div className="min-h-screen text-on-surface font-body-md selection:bg-secondary/20">
       {/* Navbar & Header Cluster */}
-      <header className="bg-primary pt-6 pb-12 px-6 sticky top-0 z-40">
+      <header className="bg-primary pt-5 pb-10 px-6 sticky top-0 z-40">
         <div className="max-w-[640px] mx-auto">
-          <nav className="flex justify-between items-center mb-8">
+          <nav className="flex justify-between items-center mb-5">
             <div className="flex items-center gap-2 text-on-primary font-headline-md text-xl">
               <Heart className="w-5 h-5 text-on-primary fill-current" />
               <span>9Care AI</span>
@@ -347,7 +351,7 @@ const PatientDashboard = () => {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-[640px] mx-auto px-4 -mt-6 pb-32 space-y-6">
+      <main className="max-w-[640px] mx-auto px-4 -mt-6 pb-32 space-y-4">
         {needsProfileCompletion && (
           <section
             className="relative z-10 bg-secondary-container/60 border border-secondary/30 rounded-xl p-5 card-shadow flex gap-4 items-start"
@@ -374,7 +378,7 @@ const PatientDashboard = () => {
           </section>
         )}
         {/* Pregnancy Progress Card */}
-        <section className="bg-surface-container-lowest rounded-xl p-6 card-shadow border border-surface-container">
+        <section className="bg-surface-container-lowest rounded-xl px-6 py-5 card-shadow border border-surface-container">
           {loadingEga ? (
             <div className="flex flex-col items-center justify-center py-8 gap-3" role="status" aria-live="polite">
               <span
@@ -409,9 +413,9 @@ const PatientDashboard = () => {
             </div>
           ) : (
             <>
-              <h3 className="font-headline-md text-body-lg text-primary mb-6">Week {weeks} of 40</h3>
+              <h3 className="font-headline-md text-body-lg text-primary mb-4">Week {weeks} of 40</h3>
               <div className="relative pt-1">
-                <div className="overflow-hidden h-2 mb-8 text-xs flex rounded-full bg-surface-container">
+                <div className="overflow-hidden h-2 mb-6 text-xs flex rounded-full bg-surface-container">
                   <div
                     className="shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center bg-primary"
                     style={{ width: `${progressPct}%` }}
@@ -468,7 +472,7 @@ const PatientDashboard = () => {
           type="button"
           data-tour="learn"
           onClick={() => navigate(eduModule?.id ? `/education/${eduModule.id}` : '/education')}
-          className="group w-full text-left bg-primary rounded-2xl p-6 card-shadow relative overflow-hidden transition-transform active:scale-[0.99]"
+          className="group w-full text-left bg-primary rounded-2xl px-5 py-4 card-shadow relative overflow-hidden transition-transform active:scale-[0.99]"
         >
           <div className="absolute right-0 bottom-0 top-0 w-1/2" aria-hidden>
             <img
@@ -478,7 +482,7 @@ const PatientDashboard = () => {
             />
           </div>
           <div className="relative z-10 max-w-[78%]">
-            <span className="inline-flex items-center gap-1.5 bg-white/15 text-white text-xs font-semibold px-3 py-1 rounded-full mb-3">
+            <span className="inline-flex items-center gap-1.5 bg-white/15 text-white text-xs font-semibold px-3 py-1 rounded-full mb-2">
               <BookOpen className="w-3.5 h-3.5" />
               {loadingEga
                 ? 'Weekly tip'
@@ -488,11 +492,10 @@ const PatientDashboard = () => {
                   ? `Week ${weeks} tip`
                   : 'Pregnancy tip'}
             </span>
-            <h3 className="font-headline-md text-2xl leading-snug text-white">
+            <h3 className="font-headline-md text-lg leading-snug text-white line-clamp-2">
               {eduModule?.title || (delivered ? 'Caring for yourself after delivery' : 'What happens to your body this week?')}
             </h3>
-            {eduModule?.summary && <p className="text-sm text-white/80 mt-2 line-clamp-2">{eduModule.summary}</p>}
-            <span className="mt-4 inline-flex items-center gap-1 bg-white text-primary text-sm font-semibold px-4 py-2 rounded-full shadow-sm group-hover:gap-2 transition-all">
+            <span className="mt-3 inline-flex items-center gap-1 bg-white text-primary text-sm font-semibold px-3.5 py-1.5 rounded-full shadow-sm group-hover:gap-2 transition-all">
               Read full article
               <ChevronRight className="w-4 h-4" />
             </span>
@@ -636,36 +639,10 @@ const PatientDashboard = () => {
         </div>
       </footer>
 
-      {/* Bottom Navigation Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-surface-container z-50 px-4 py-3 pb-8">
-        <div className="max-w-[640px] mx-auto flex justify-between items-center">
-          <button onClick={() => navigate('/dashboard')} className="flex flex-col items-center gap-1">
-            <Home className="w-5 h-5 text-primary" />
-            <span className="text-[10px] font-label-sm text-primary">Home</span>
-          </button>
-          <button onClick={() => navigate('/appointments')} className="flex flex-col items-center gap-1 text-outline hover:text-primary transition-colors">
-            <Calendar className="w-5 h-5" />
-            <span className="text-[10px] font-label-sm">Appointments</span>
-          </button>
-          <button
-            onClick={() => setShowAI(true)}
-            className="flex flex-col items-center gap-1 -mt-6 relative"
-          >
-            <div className="w-14 h-14 bg-primary rounded-full flex items-center justify-center shadow-lg ring-4 ring-white">
-              <Bot className="w-6 h-6 text-white" />
-            </div>
-            <span className="text-[10px] font-label-sm text-primary mt-1">Ask AI</span>
-          </button>
-          <button onClick={() => navigate('/education')} className="flex flex-col items-center gap-1 text-outline hover:text-primary transition-colors">
-            <BookOpen className="w-5 h-5" />
-            <span className="text-[10px] font-label-sm">Learn</span>
-          </button>
-          <button data-tour="profile" onClick={() => navigate('/profile')} className="flex flex-col items-center gap-1 text-outline hover:text-primary transition-colors">
-            <User className="w-5 h-5" />
-            <span className="text-[10px] font-label-sm">Profile</span>
-          </button>
-        </div>
-      </nav>
+      <PatientBottomNav active="home" onAskAI={() => setShowAI(true)} />
+
+      {/* No bubble here: the "Chat with a doctor" card says it; the button sits on the right, clear of the cards */}
+      <ChatContact initialBubble={false} side="right" />
 
       {/* AI Chat Panel */}
       {showAI && <AIChatPanel onClose={() => setShowAI(false)} />}

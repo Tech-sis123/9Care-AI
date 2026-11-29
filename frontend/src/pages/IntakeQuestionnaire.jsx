@@ -77,9 +77,6 @@ const IntakeQuestionnaire = () => {
               </span>
             </div>
           </div>
-          <button className="px-4 py-2 rounded-full border border-primary/20 text-label-sm text-primary font-bold hover:bg-primary/5 transition-all">
-            EN | Pidgin
-          </button>
         </div>
 
         {/* Sticky Progress Section */}

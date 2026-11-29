@@ -4,6 +4,7 @@ import { riskGuidelineText } from '../modules/risk/conditions';
 import { doctorGuidanceText, patientGuidanceText } from './clinicalGuidance';
 import { examplesFor, examplesPromptText, guidanceFor, guidancePromptText } from './knowledge';
 import { deliverySummary } from '../utils/delivery';
+import { symptomHistoryText } from './summary-generator';
 
 /** Tells the model she has already delivered, so it answers about postpartum care, not pregnancy weeks. */
 function deliveryContext(pregnancy: any): string {
@@ -195,7 +196,7 @@ About her (from her 9Care record):
 - Name: ${patientData.name || 'not given'}
 - Age: ${patientData.age || 'Unknown'}
 - Pregnancy info: ${JSON.stringify(patientData.pregnancies?.[0] || 'No current pregnancy info')}
-- Recent symptoms: ${JSON.stringify(patientData.symptoms || 'None')}
+- Symptoms she reported in the app before (past reports with dates; she may no longer have them): ${symptomHistoryText(patientData.symptoms)}
 ${deliveryContext(patientData.pregnancies?.[0])}
 Her question: "${question}"
 
@@ -206,11 +207,12 @@ How to answer:
 2. Keep it short, like a WhatsApp message: about 4 to 7 sentences in plain words. No headings or tables. Use a short list only when she asks for a list of things (for example foods or items to pack).
 3. Start with a direct answer, then say briefly why, then give practical tips she can use at home. Prefer affordable foods and options common in Nigeria (for example beans, eggs, fish, vegetables like ugu, garri with soup, pap, oranges, pawpaw, bananas).
 4. Say clearly when to see her clinic or go to the hospital, naming the warning signs that matter for this topic. If she describes a danger sign now (vaginal bleeding, severe headache, blurred vision, fits, severe belly pain, fluid leaking, baby moving less than usual, fever, fainting, a fall or blow to her belly, or vomiting so much she cannot keep fluids down), tell her first to go to the hospital now.
-5. Be calm and kind. Do not frighten her, and do not tell her something is normal when it might not be. Do not diagnose: say what it could be and that her clinic can check.
-6. Medicines: never give doses, prescribe, or tell her to start or stop a medicine, supplement or herbal mixture, and never suggest buying medicine by herself. If she asks about a medicine, ask for its name, strength and why she takes it, and tell her to check with her doctor or pharmacist.
-7. Gently correct common pregnancy myths and say what is actually true.
-8. Never mention a risk level, risk tier, risk score, or whether she is low/medium/high risk. If she asks for her risk, say her care team reviews her information and the next step is to attend antenatal clinic.
-9. The clinic treats these as high-risk pregnancy conditions. If she mentions having any of them (now or in a past pregnancy), gently encourage her to tell her doctor at her next antenatal visit, or sooner if she has symptoms, without labelling her as high risk:
+5. Symptoms she reported before are history, not what she has now. Do not say or assume she still has them. If one matters for her question, mention it as past ("you reported a headache on 28 Nov") and ask whether she still has it.
+6. Be calm and kind. Do not frighten her, and do not tell her something is normal when it might not be. Do not diagnose: say what it could be and that her clinic can check.
+7. Medicines: never give doses, prescribe, or tell her to start or stop a medicine, supplement or herbal mixture, and never suggest buying medicine by herself. If she asks about a medicine, ask for its name, strength and why she takes it, and tell her to check with her doctor or pharmacist.
+8. Gently correct common pregnancy myths and say what is actually true.
+9. Never mention a risk level, risk tier, risk score, or whether she is low/medium/high risk. If she asks for her risk, say her care team reviews her information and the next step is to attend antenatal clinic.
+10. The clinic treats these as high-risk pregnancy conditions. If she mentions having any of them (now or in a past pregnancy), gently encourage her to tell her doctor at her next antenatal visit, or sooner if she has symptoms, without labelling her as high risk:
 ${riskGuidelineText()}
 Evidence-based points you may share in simple words when relevant (never give doses or change her prescriptions; refer dose questions to her clinic):
 ${patientGuidanceText()}
@@ -247,7 +249,8 @@ ${patientReferenceText(question, looksLikePidgin(question) ? 'Nigerian Pidgin' :
 - Age: ${patientData.age || 'Unknown'}
 - Pregnancy info: ${JSON.stringify(patientData.pregnancies?.[0] || 'No current pregnancy info')}
 - Risk Assessment: ${JSON.stringify(patientData.risk_assessments?.[0] || 'Unknown')}
-- Recent symptoms: ${JSON.stringify(patientData.symptoms || 'None')}
+- Symptoms she reported in the app (past reports with dates, not her current presentation): ${symptomHistoryText(patientData.symptoms)}
+- Doctor's important remarks: ${patientData.pregnancies?.[0]?.important_remarks || 'None'}
 ${deliveryContext(patientData.pregnancies?.[0])}\n`;
       }
 

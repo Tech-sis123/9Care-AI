@@ -9,7 +9,7 @@ import { logger } from '../../utils/logger';
 import { z } from 'zod';
 import { educationContentSchema } from './schemas';
 import { commentStatsByModule } from './comments';
-import { isLessonVisible, moduleStage, moduleStages, stagesColumn, visibleStages } from './stages';
+import { hasLessonContent, isLessonVisible, moduleStage, moduleStages, stagesColumn, visibleStages } from './stages';
 import { deliverySummary } from '../../utils/delivery';
 
 export const educationController = {
@@ -80,7 +80,7 @@ export const educationController = {
       });
 
       // Map completed status & personalize modules list
-      const mappedModules = modules.filter((mod) => isLessonVisible(mod, stages)).map((mod) => {
+      const mappedModules = modules.filter((mod) => hasLessonContent(mod) && isLessonVisible(mod, stages)).map((mod) => {
         const isCompleted = completedIds.has(mod.id);
         const isTargetWeek = egaWeeks !== null && mod.week_number === egaWeeks;
 

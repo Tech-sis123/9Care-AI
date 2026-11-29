@@ -5,8 +5,9 @@
  * for doctors to review before a patient consultation.
  *
  * Format:
- * "Mrs. {name}, {age}, G{g}P{p} ({a}A), currently {ega} weeks.
- *  Presenting with {symptoms}. {chronic}. Risk: {tier}. Last BP: {bp}."
+ * "IMPORTANT: {doctor's important remarks}. Mrs. {name}, age {age}, G{g}P{p} ({a}A), currently {ega} weeks.
+ *  History: {previous C-sections, miscarriages, ...}. Previously reported symptoms: {symptom, date}.
+ *  {chronic}. Risk: {tier}. Last BP: {bp}."
  */
 
 export interface SummaryInput {
@@ -17,7 +18,12 @@ export interface SummaryInput {
   /** Number of children currently alive — shown as G2P1 (1A) */
   children_alive: number | null;
   ega_weeks: number | null;
-  recent_symptoms: string[];
+  /** Symptoms she reported (with dates when known): shown as past reports */
+  recent_symptoms: (string | { symptom_key: string; severity?: string | null; reported_at?: Date | string | null })[];
+  /** Doctor's standing remarks for this pregnancy: shown first */
+  important_remarks?: string | null;
+  /** e.g. "Previous C-section x2", "1 miscarriage" */
+  obstetric_history?: string[];
   chronic_conditions: string[];
   risk_tier: string | null;
   bp_systolic: number | null;
@@ -50,10 +56,41 @@ export function humanizeSymptom(raw: string): string {
   return key.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+type ReportedSymptom = string | { symptom_key: string; severity?: string | null; reported_at?: Date | string | null };
+
+const shortDate = (d: Date | string) =>
+  new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
+
+/**
+ * Symptoms she reported in the app, as past reports with their dates
+ * ("severe headache (severe), reported 28 Nov 2026, 2 days ago"). She may no longer have them.
+ */
+export function symptomHistoryText(symptoms: ReportedSymptom[] | null | undefined, now: Date = new Date()): string {
+  if (!symptoms || !symptoms.length) return 'None reported';
+  const seen = new Set<string>();
+  const items: string[] = [];
+  for (const s of symptoms) {
+    const key = typeof s === 'string' ? s : s.symptom_key;
+    const name = humanizeSymptom(key);
+    if (!name) continue;
+    if (typeof s === 'string' || !s.reported_at) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      items.push(name);
+      continue;
+    }
+    const when = new Date(s.reported_at);
+    const days = Math.max(0, Math.floor((now.getTime() - when.getTime()) / 86400000));
+    const ago = days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`;
+    items.push(`${name}${s.severity ? ` (${s.severity})` : ''}, reported ${shortDate(when)}, ${ago}`);
+  }
+  return items.length ? items.join('; ') : 'None reported';
+}
+
 export function generatePreConsultSummary(input: SummaryInput): string {
   const title = 'Mrs.';
   const name = input.name || 'Unknown';
-  const age = input.age != null ? `${input.age}` : 'age unknown';
+  const age = input.age != null ? `age ${input.age}` : 'age unknown';
   let gp = 'G?P?';
   if (input.gravidity != null && input.parity != null) {
     gp = `G${input.gravidity}P${input.parity}`;
@@ -68,18 +105,8 @@ export function generatePreConsultSummary(input: SummaryInput): string {
   }
   const ega = input.ega_weeks != null ? `${input.ega_weeks} weeks` : 'EGA unknown';
 
-  const symptomList = input.recent_symptoms
-    .map(humanizeSymptom)
-    .filter(Boolean);
-  // de-dupe while preserving order
-  const seen = new Set<string>();
-  const uniqueSymptoms = symptomList.filter((s) => {
-    if (seen.has(s)) return false;
-    seen.add(s);
-    return true;
-  });
-  const symptoms =
-    uniqueSymptoms.length > 0 ? uniqueSymptoms.join(', ') : 'no current complaints';
+  // Past reports with dates, not "presenting with": a headache from last week may be gone
+  const symptoms = symptomHistoryText(input.recent_symptoms);
 
   const chronic =
     input.chronic_conditions.length > 0
@@ -91,5 +118,7 @@ export function generatePreConsultSummary(input: SummaryInput): string {
       ? `${input.bp_systolic}/${input.bp_diastolic}`
       : 'N/A';
 
-  return `${title} ${name}, ${age}, ${gp}, currently ${ega}. Presenting with ${symptoms}. ${chronic}. Risk: ${tier}. Last BP: ${bp}.`;
+  const important = input.important_remarks?.trim() ? `IMPORTANT: ${input.important_remarks.trim()}. ` : '';
+  const history = input.obstetric_history?.length ? ` History: ${input.obstetric_history.join('; ')}.` : '';
+  return `${important}${title} ${name}, ${age}, ${gp}, currently ${ega}.${history} Previously reported symptoms: ${symptoms}. ${chronic}. Risk: ${tier}. Last BP: ${bp}.`;
 }

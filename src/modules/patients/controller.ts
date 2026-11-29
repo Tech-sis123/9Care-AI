@@ -10,7 +10,7 @@ import {
   lagosDateString,
   pregnancyStartDate,
 } from '../../utils/delivery';
-import { isLessonVisible, moduleStages, visibleStages } from '../education/stages';
+import { hasLessonContent, isLessonVisible, moduleStages, visibleStages } from '../education/stages';
 import { calculateEDD, calculateEGAWeeks, calculateEGADetailed } from '../../services/ega-calculator';
 import { logger } from '../../utils/logger';
 import { aiService } from '../../services/ai';
@@ -371,15 +371,16 @@ export const patientsController = {
           where: { status: 'published' },
           orderBy: { created_at: 'desc' },
         });
-        const visible = published.filter((m) => isLessonVisible(m, stages));
+        const visible = published.filter((m) => hasLessonContent(m) && isLessonVisible(m, stages));
         educationModule = visible.find((m) => moduleStages(m).includes('postpartum')) || visible[0] || null;
       } else {
-        educationModule = await prisma.educationModule.findFirst({
+        const thisWeek = await prisma.educationModule.findMany({
           where: {
             week_number: egaWeeks > 0 ? egaWeeks : 6,
             status: 'published',
           },
         });
+        educationModule = thisWeek.find(hasLessonContent) ?? null;
       }
 
       void recordPatientSiteVisit(patientId, '/dashboard');

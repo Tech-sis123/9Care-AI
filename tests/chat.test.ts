@@ -71,6 +71,8 @@ vi.mock('../src/services/whatsapp', () => ({
   whatsappService: { sendMessage: vi.fn(async (p: any) => { if (!sent.waReady) return { message_id: null }; sent.wa.push(p); return { message_id: 'w' }; }) },
 }));
 vi.mock('../src/services/ai', () => ({ groqChat: vi.fn(async () => 'Summary.') }));
+const emails = vi.hoisted(() => [] as { to: string; subject: string }[]);
+vi.mock('../src/services/brevo', () => ({ brevoService: { sendEmail: vi.fn(async (p: any) => { emails.push(p); return { message_id: 'e' }; }) } }));
 
 import { chatController } from '../src/modules/chat/controller';
 import { messageSchema } from '../src/modules/chat/routes';
@@ -101,10 +103,11 @@ beforeEach(() => {
   sent.sms.length = 0;
   sent.wa.length = 0;
   sent.waReady = false;
+  emails.length = 0;
   db.patients.set('p1', { id: 'p1', name: 'Ada', phone_number: '+2348012345678', ai_consent_at: new Date(), last_seen_at: new Date() });
   db.doctors = [
-    { id: 'dA', name: 'Morin', phone_number: '+2348034027044' },
-    { id: 'dB', name: 'Okafor', phone_number: '+2347064233429' },
+    { id: 'dA', name: 'Morin', phone_number: '+2348034027044', email: 'morin@example.com' },
+    { id: 'dB', name: 'Okafor', phone_number: '+2347064233429', email: 'okafor@example.com' },
   ];
 });
 
@@ -126,11 +129,16 @@ describe('chat with a doctor', () => {
     expect(sent.sms[0].sms).not.toMatch(/headache/);
   });
 
-  it('uses WhatsApp instead of SMS when the clinic WhatsApp is connected', async () => {
-    sent.waReady = true;
+  it('reaches doctors by SMS and email, and WhatsApp too when the clinic WhatsApp is connected', async () => {
     await call(chatController.start, patient, {}, { body: 'Hello' });
+    expect(sent.sms).toHaveLength(2);
+    expect(emails.map((e) => e.to).sort()).toEqual(['morin@example.com', 'okafor@example.com']);
+    expect(sent.wa).toHaveLength(0);
+    sent.sms.length = 0;
+    sent.waReady = true;
+    await call(chatController.start, patient, {}, { body: 'Hello again' });
     expect(sent.wa).toHaveLength(2);
-    expect(sent.sms).toHaveLength(0);
+    expect(sent.sms).toHaveLength(2);
   });
 
   it('gives the chat to the first doctor who replies; the second is turned away', async () => {

@@ -142,8 +142,56 @@ export const withdrawWhatsappConsent = () => patientApi.delete('/patients/me/wha
 export const getIntake = patientId =>
   patientApi.get(`/intake/${patientId}`);
 
-export const saveIntake = (patientId, domain, responses) =>
-  patientApi.patch(`/intake/${patientId}`, { domain, responses });
+const pendingIntakeKey = (patientId) => `mc_intake_pending_${patientId}`;
+const readPendingIntake = (patientId) => {
+  try {
+    return JSON.parse(localStorage.getItem(pendingIntakeKey(patientId)) || '{}');
+  } catch {
+    return {};
+  }
+};
+const writePendingIntake = (patientId, pending) => {
+  try {
+    if (Object.keys(pending).length) localStorage.setItem(pendingIntakeKey(patientId), JSON.stringify(pending));
+    else localStorage.removeItem(pendingIntakeKey(patientId));
+  } catch {
+    /* storage full or blocked: the save just isn't kept */
+  }
+};
+
+/**
+ * Health profile answers. If the network fails, the answers are kept on the phone
+ * (newest answer per question wins) and sent by flushPendingIntake() when it is back.
+ */
+export const saveIntake = async (patientId, domain, responses) => {
+  try {
+    return await patientApi.patch(`/intake/${patientId}`, { domain, responses });
+  } catch (err) {
+    if (!err.response) {
+      const pending = readPendingIntake(patientId);
+      const byKey = Object.fromEntries((pending[domain] || []).map((r) => [r.question_key, r]));
+      for (const r of responses) byKey[r.question_key] = r;
+      pending[domain] = Object.values(byKey);
+      writePendingIntake(patientId, pending);
+    }
+    throw err;
+  }
+};
+
+/** Sends answers saved on the phone while offline. Returns true when nothing is left to send. */
+export const flushPendingIntake = async (patientId) => {
+  const pending = readPendingIntake(patientId);
+  for (const [domain, responses] of Object.entries(pending)) {
+    try {
+      await patientApi.patch(`/intake/${patientId}`, { domain, responses });
+      delete pending[domain];
+      writePendingIntake(patientId, pending);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+};
 
 export const submitIntake = patientId =>
   patientApi.post(`/intake/${patientId}/submit`);
@@ -306,3 +354,5 @@ export const getDoctorChats = () => doctorApi.get('/providers/chats');
 export const getDoctorChat = (id) => doctorApi.get(`/providers/chats/${id}`);
 export const replyDoctorChat = (id, body) => doctorApi.post(`/providers/chats/${id}/messages`, { body });
 export const closeDoctorChat = (id) => doctorApi.post(`/providers/chats/${id}/close`);
+// Doctor books the patient's next clinic visit ({ weeks } or { days }, optional time "09:00")
+export const bookNextVisit = (patientId, body) => doctorApi.post(`/providers/patients/${patientId}/next-visit`, body);

@@ -53,7 +53,6 @@ const AIChatPanel = ({ onClose }) => {
             </div>
             <div>
               <p className="font-headline-md text-sm text-primary">9Care AI</p>
-              <p className="font-label-sm text-[10px] text-outline">Powered by Groq · Not medical advice</p>
             </div>
           </div>
           <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-container">

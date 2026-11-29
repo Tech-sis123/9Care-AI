@@ -5,7 +5,8 @@ import {
   Info, AlertTriangle, ShieldCheck, Calendar, MapPin,
   CheckCircle2, PlusCircle, CheckCircle, Home,
 } from 'lucide-react';
-import { bookAppointment, getProviders, getPatientMe, rescheduleAppointment, getPatientDashboard } from '../lib/api';
+import { bookAppointment, getProviders, getPatientMe, rescheduleAppointment, getPatientDashboard, getPatientRecords } from '../lib/api';
+import PatientBottomNav from '../components/PatientBottomNav';
 
 const MONTH_NAMES = [
   'January','February','March','April','May','June',
@@ -74,6 +75,13 @@ const BookAppointment = () => {
   const [doctorsList, setDoctorsList] = useState([]);
   // Track existing appointment for reschedule
   const [existingAppointment, setExistingAppointment] = useState(null);
+  // She books only her first visit; after that the clinic books them (she can reschedule the upcoming one)
+  const [hadVisit, setHadVisit] = useState(false);
+  useEffect(() => {
+    getPatientRecords()
+      .then(({ data }) => setHadVisit((data.appointments || []).some((a) => a.status === 'booked' || a.status === 'completed')))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     // If appointment_id was passed via state, use it directly
@@ -195,6 +203,32 @@ const BookAppointment = () => {
     setShowSuccess(false);
     navigate('/dashboard');
   };
+
+  if (hadVisit && !isReschedule) {
+    return (
+      <div className="min-h-screen bg-surface-container-low font-body-md">
+        <header className="sticky top-0 z-50 bg-primary text-on-primary px-6 py-4 flex items-center gap-4 shadow-lg">
+          <button type="button" onClick={() => navigate('/dashboard')} aria-label="Back" className="hover:bg-white/10 p-2 rounded-full">
+            <span className="material-symbols-outlined">arrow_back</span>
+          </button>
+          <h1 className="font-headline-md text-lg">Appointments</h1>
+        </header>
+        <main className="max-w-[640px] mx-auto px-6 py-12 text-center space-y-4">
+          <div className="w-16 h-16 rounded-full bg-tertiary-fixed flex items-center justify-center mx-auto">
+            <span className="material-symbols-outlined text-primary text-3xl" aria-hidden>event_available</span>
+          </div>
+          <h2 className="font-headline-md text-xl text-primary">Your clinic books your next visit</h2>
+          <p className="text-on-surface-variant">
+            At each clinic visit, your doctor or nurse books the next one. It will show on your home screen, and you can reschedule it there if you need to.
+          </p>
+          <button type="button" onClick={() => navigate('/dashboard')} className="px-5 py-3 rounded-xl bg-primary text-white font-semibold">
+            Back to home
+          </button>
+        </main>
+        <PatientBottomNav active="" />
+      </div>
+    );
+  }
 
   return (
     <div className="font-body-md text-on-background selection:bg-primary-fixed selection:text-on-primary-fixed">
@@ -403,26 +437,7 @@ const BookAppointment = () => {
       )}
 
       {/* Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-surface-container z-50 px-6 py-3 pb-8">
-        <div className="max-w-[640px] mx-auto flex justify-between items-center">
-          <button onClick={() => navigate('/dashboard')} className="flex flex-col items-center gap-1 text-outline">
-            <span className="material-symbols-outlined">home</span>
-            <span className="text-[10px] font-label-sm">Home</span>
-          </button>
-          <button onClick={() => navigate('/appointments')} className="flex flex-col items-center gap-1 text-primary">
-            <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>calendar_month</span>
-            <span className="text-[10px] font-label-sm font-bold">Appointments</span>
-          </button>
-          <button onClick={() => navigate('/education')} className="flex flex-col items-center gap-1 text-outline">
-            <span className="material-symbols-outlined">auto_stories</span>
-            <span className="text-[10px] font-label-sm">Learn</span>
-          </button>
-          <button onClick={() => navigate('/profile')} className="flex flex-col items-center gap-1 text-outline">
-            <span className="material-symbols-outlined">person</span>
-            <span className="text-[10px] font-label-sm">Profile</span>
-          </button>
-        </div>
-      </nav>
+      <PatientBottomNav active="" />
     </div>
   );
 };

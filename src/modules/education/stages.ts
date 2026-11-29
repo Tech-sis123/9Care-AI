@@ -69,3 +69,17 @@ export function visibleStages(params: { egaWeeks: number | null; postpartum: Pos
   }
   return stages;
 }
+
+/**
+ * Whether a lesson has something to read or watch. Title-only lessons (e.g. old
+ * test rows) are hidden from patients until a doctor adds the text, video or link.
+ */
+export function hasLessonContent(mod: {
+  video_url?: string | null;
+  audio_url?: string | null;
+  article_url?: string | null;
+  body?: string | null;
+  transcript?: string | null;
+}): boolean {
+  return [mod.video_url, mod.audio_url, mod.article_url, mod.body, mod.transcript].some((v) => !!v && v.trim().length > 0);
+}

@@ -520,6 +520,11 @@ const DoctorEducationManager = () => {
                       <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${published ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-gray-100 text-on-surface-variant border-gray-200'}`}>
                         {published ? 'Published' : 'Draft'}
                       </span>
+                      {![m.video_url, m.audio_url, m.article_url, m.body, m.transcript].some((v) => v && String(v).trim()) && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-rose-50 text-rose-800 border-rose-200" title="Add text, a video or a link so patients can see it">
+                          No content: hidden from patients
+                        </span>
+                      )}
                       <span className="text-[11px] text-on-surface-variant">
                         {meta.label} · {stageLabel(m)}
                         {m.updated_at && ` · Updated ${formatDate(m.updated_at)}`}

@@ -15,6 +15,7 @@ import {
   smsJobIdParamSchema,
 } from './schemas';
 import { patientIdParamSchema } from '../symptoms/schemas';
+import { bookNextVisit, nextVisitSchema } from '../appointments/nextVisit';
 
 const router = Router();
 
@@ -78,6 +79,16 @@ router.get(
 );
 
 // Doctor updates index pregnancy / booking investigations
+// Book next visit (1, 2 or 4 weeks, or any number of weeks/days)
+router.post(
+  '/patients/:id/next-visit',
+  authenticate,
+  rbac('doctor', 'department_head'),
+  validate(patientIdParamSchema, 'params'),
+  validate(nextVisitSchema),
+  bookNextVisit
+);
+
 router.patch(
   '/patients/:id/pregnancy',
   authenticate,

@@ -9,6 +9,7 @@ import { aiService } from '../../services/ai';
 import { splitRiskReasons, isSmsPhone, formatPhoneForTermii } from '../../utils/contact';
 import { doctorSmsJobs } from '../../services/doctorSmsJobs';
 import { assessPatientRisk } from '../risk/assess';
+import { buildRiskInput } from '../risk/inputs';
 import { deliverySummary, postpartumStatus } from '../../utils/delivery';
 import { visitCounts } from '../../services/site-visits';
 
@@ -187,6 +188,16 @@ export const providersController = {
         }
       }
 
+      // Spelled out for the doctor: number of C-sections, miscarriages, etc.
+      const riskInput = buildRiskInput(patient, pregnancy, allIntake);
+      const obstetricHistory: string[] = [];
+      if (riskInput.previous_csection) obstetricHistory.push(`Previous C-section x${riskInput.previous_cs_count ?? 1}`);
+      if (riskInput.miscarriage_count) obstetricHistory.push(`${riskInput.miscarriage_count} miscarriage${riskInput.miscarriage_count === 1 ? '' : 's'}`);
+      if (riskInput.previous_stillbirth) obstetricHistory.push('Previous stillbirth');
+      if (riskInput.previous_eclampsia) obstetricHistory.push('Previous pre-eclampsia/eclampsia');
+      if (riskInput.previous_hypertension_in_pregnancy) obstetricHistory.push('Hypertension in a previous pregnancy');
+      if (riskInput.previous_pph) obstetricHistory.push('Previous PPH');
+
       const summary = generatePreConsultSummary({
         name: patient.name || 'Unknown',
         age: patient.age,
@@ -194,7 +205,9 @@ export const providersController = {
         parity: pregnancy?.parity ?? null,
         children_alive: childrenAlive,
         ega_weeks: egaWeeks,
-        recent_symptoms: patient.symptoms.map((s) => s.symptom_key),
+        recent_symptoms: patient.symptoms,
+        important_remarks: pregnancy?.important_remarks ?? null,
+        obstetric_history: obstetricHistory,
         chronic_conditions: chronicConditions,
         risk_tier: patient.risk_assessments[0]?.tier || null,
         bp_systolic: pregnancy?.booking_bp_systolic ?? null,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { upsertProfile, addPregnancy, saveIntake, submitIntake, getPatientMe, getIntake } from '../lib/api';
+import { upsertProfile, addPregnancy, saveIntake, submitIntake, getPatientMe, getIntake, flushPendingIntake } from '../lib/api';
 import { getPatientId, isPatientAuthenticated, getPatientData } from '../lib/auth';
 
 // ── Colours (sky-blue theme) ─────────────────────────────────────────────────
@@ -885,6 +885,16 @@ const IntakeQuestionnaire = () => {
   const [saveError, setSaveError] = useState('');
 
   // TEMPORARILY DISABLED: 7-day edit lock — patients can edit whenever.
+  // Answers kept on the phone while offline are sent as soon as the connection is back
+  useEffect(() => {
+    const send = () => {
+      const id = getPatientId();
+      if (id) flushPendingIntake(id).catch(() => {});
+    };
+    window.addEventListener('online', send);
+    return () => window.removeEventListener('online', send);
+  }, []);
+
   // Restore: const canEdit = intakeMeta?.can_edit !== false && !intakeMeta?.is_locked;
   const canEdit = true;
 
@@ -894,10 +904,11 @@ const IntakeQuestionnaire = () => {
       return;
     }
     const patientId = getPatientId();
-    Promise.all([
+    // Answers saved on the phone while offline go up first, so the loaded answers include them
+    flushPendingIntake(patientId).catch(() => {}).then(() => Promise.all([
       getPatientMe().catch(() => ({ data: null })),
       getIntake(patientId).catch(() => ({ data: null }))
-    ]).then(([profileRes, intakeRes]) => {
+    ])).then(([profileRes, intakeRes]) => {
       const prof = profileRes?.data?.patient || profileRes?.data;
       const intk = intakeRes?.data?.domains;
       if (intakeRes?.data?.meta) setIntakeMeta(intakeRes.data.meta);
@@ -1362,6 +1373,10 @@ const IntakeQuestionnaire = () => {
       try {
         // Save all sections in parallel (was sequential — major latency)
         await Promise.all(sections.map((_, i) => autoSave(i)));
+        // Anything still only on the phone must reach the server before submitting
+        if (!(await flushPendingIntake(patientId))) {
+          throw new Error('offline');
+        }
         const { data: res } = await submitIntake(patientId);
         if (res?.meta) setIntakeMeta(res.meta);
         // Never persist risk on the patient device — the confirmation screen is generic.
@@ -1373,7 +1388,9 @@ const IntakeQuestionnaire = () => {
         const msg =
           err?.response?.data?.message ||
           err?.response?.data?.error ||
-          'Could not submit questionnaire. Please try again.';
+          (!err?.response
+            ? 'No internet connection. Your answers are saved on your phone and will be sent when you are back online. Please tap submit again then.'
+            : 'Could not submit questionnaire. Please try again.');
         setSaveError(msg);
         setLoading(false);
         return;

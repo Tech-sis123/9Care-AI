@@ -21,6 +21,7 @@ import BookingInvestigations from './BookingInvestigations';
 import ConsultationNotes from './ConsultationNotes';
 import PatientSelfReported from './PatientSelfReported';
 import HighRiskChecklist from '../components/HighRiskChecklist';
+import NextVisitCard from '../components/NextVisitCard';
 import { formatDeliveryDate } from '../lib/delivery';
 import {
   emptyConsult,
@@ -602,9 +603,12 @@ const PatientDetailPanel = () => {
     };
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onHide);
+    // Saved on this device while offline: upload it when the network comes back
+    window.addEventListener('online', flush);
     return () => {
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('online', flush);
     };
   }, [hydrated, patientKey]);
 
@@ -773,6 +777,16 @@ const PatientDetailPanel = () => {
 
       {/* Main content — full-width container (desktop + mobile) */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-4 pb-36">
+        {/* Important remarks: shown first to every doctor treating her */}
+        {fullPatient?.pregnancies?.[0]?.important_remarks?.trim() && (
+          <section className="rounded-xl p-4 border-2 border-amber-400 bg-amber-50" aria-labelledby="important-remarks">
+            <p id="important-remarks" className="font-label-sm text-xs uppercase tracking-widest text-amber-900 flex items-center gap-1.5 mb-1">
+              <span className="material-symbols-outlined text-base" aria-hidden>priority_high</span>
+              Important remarks
+            </p>
+            <p className="text-sm text-amber-950 whitespace-pre-wrap">{fullPatient.pregnancies[0].important_remarks}</p>
+          </section>
+        )}
         {(risk === 'HIGH' || risk === 'MEDIUM' || displayClinical.length > 0 || displayIncomplete.length > 0) && (
           <section
             className={`rounded-xl p-4 border ${
@@ -1066,6 +1080,17 @@ const PatientDetailPanel = () => {
           badge={notesFilledCount ? `${notesFilledCount}` : null}
           onClick={() => setClinicScreen('notes')}
         />
+
+        {/* 4. Book next visit (1, 2, 4 weeks or typed weeks/days) */}
+        {isReal && (
+          <NextVisitCard
+            patientId={activePatient.id}
+            upcoming={(fullPatient?.booking_history || [])
+              .filter((a) => a.status === 'booked' && new Date(a.slot_start) > new Date())
+              .sort((a, b) => new Date(a.slot_start) - new Date(b.slot_start))[0]}
+            onBooked={() => reloadPatient()}
+          />
+        )}
 
         {saveMsg && (
           <p

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { getEducationModules, getPatientDashboard } from '../lib/api';
 import ChatContact from '../components/ChatContact';
 import { stageLabel } from '../lib/delivery';
+import PatientBottomNav from '../components/PatientBottomNav';
 
 const TYPE_STYLE = {
   video:   { icon: 'play_circle',  bg: 'bg-primary-fixed-dim', color: 'text-primary-container', border: 'border-tertiary-fixed' },
@@ -157,7 +158,7 @@ const PregnancyEducation = () => {
         <header className="bg-primary text-on-primary sticky top-0 z-50 px-6 py-4 flex items-center gap-4 shadow-sm">
           <button
             type="button"
-            onClick={() => navigate(-1)}
+            onClick={() => navigate('/dashboard')}
             className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-primary-container transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined">arrow_back</span>
@@ -372,42 +373,7 @@ const PregnancyEducation = () => {
       </main>
 
       {/* Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-surface-container z-50 px-6 py-3 pb-8 shadow-lg">
-        <div className="max-w-[640px] mx-auto flex justify-between items-center">
-          <button
-            type="button"
-            onClick={() => navigate('/dashboard')}
-            className="flex flex-col items-center gap-1 text-outline hover:text-primary transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined">home</span>
-            <span className="text-[10px] font-label-sm">Home</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/appointments')}
-            className="flex flex-col items-center gap-1 text-outline hover:text-primary transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined">calendar_month</span>
-            <span className="text-[10px] font-label-sm">Appointments</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/education')}
-            className="flex flex-col items-center gap-1 text-primary cursor-pointer"
-          >
-            <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>auto_stories</span>
-            <span className="text-[10px] font-label-sm font-bold">Learn</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/profile')}
-            className="flex flex-col items-center gap-1 text-outline hover:text-primary transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined">person</span>
-            <span className="text-[10px] font-label-sm">Profile</span>
-          </button>
-        </div>
-      </nav>
+      <PatientBottomNav active="learn" />
     </div>
   );
 };

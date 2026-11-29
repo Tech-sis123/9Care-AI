@@ -2352,9 +2352,6 @@ const AskAIView = () => {
           <span className="material-symbols-outlined text-white">send</span>
         </button>
       </div>
-      <p className="mt-2 font-label-sm text-[10px] text-on-surface-variant/50 text-center">
-        Powered by Groq · Responses reference ACOG/WHO guidelines · Not a substitute for clinical judgment
-      </p>
     </div>
   );
 };

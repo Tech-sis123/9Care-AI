@@ -342,7 +342,7 @@ const STATIC_MODULES = {
       },
       {
         kind: 'highlight',
-        icon: 'ultrasound',
+        icon: 'monitor_heart',
         heading: 'What You Will See on the Screen',
         body: `At 12 weeks, your baby looks remarkably like a tiny human being! You will see baby's head, body, arms, and legs wiggling. You will also see a rapid flickering white dot — that is your baby's strong heartbeat, beating fast at 150 to 170 beats per minute! The scan doctor will point everything out to you.`,
       },
@@ -385,7 +385,7 @@ const STATIC_MODULES = {
       },
       {
         kind: 'highlight',
-        icon: 'ultrasound',
+        icon: 'monitor_heart',
         heading: 'Wetin You Go See for Screen',
         body: `For 12 weeks, baby already look like real human being! You go see small legs, tiny hands, and one white light wey dey flicker fast fast — na your baby heartbeat be that (around 150 to 170 beats every minute)!`,
       },
@@ -623,7 +623,7 @@ const EducationDetail = () => {
         <header className="bg-primary text-on-primary sticky top-0 z-50 px-4 py-3 flex items-center gap-3 shadow-sm">
           <button
             type="button"
-            onClick={() => navigate('/education')}
+            onClick={() => navigate('/education', { replace: true })}
             className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors flex-shrink-0 cursor-pointer"
           >
             <span className="material-symbols-outlined">arrow_back</span>
@@ -1007,7 +1007,7 @@ const EducationDetail = () => {
           <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[640px] bg-white/95 backdrop-blur-lg border-t border-outline-variant/20 px-5 py-4 flex gap-3 shadow-lg z-40">
             <button
               type="button"
-              onClick={() => navigate('/education')}
+              onClick={() => navigate('/education', { replace: true })}
               className="flex-1 py-3.5 font-bold text-primary border-2 border-primary/20 rounded-xl hover:bg-primary/5 transition-all active:scale-95 text-sm cursor-pointer"
             >
               Back to list
@@ -1040,7 +1040,7 @@ const EducationDetail = () => {
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => navigate('/education')}
+                onClick={() => navigate('/education', { replace: true })}
                 className="w-full py-3 bg-white text-primary font-bold rounded-xl hover:bg-amber-50 transition-colors text-sm cursor-pointer"
               >
                 Back to All Modules

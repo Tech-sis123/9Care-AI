@@ -26,6 +26,8 @@ import { logger } from '../../utils/logger';
 import { calculateEGAWeeks } from '../../services/ega-calculator';
 import { isSmsPhone } from '../../utils/contact';
 import { whatsappRecipient } from '../../services/whatsappContact';
+import { buildRiskInput } from '../risk/inputs';
+import { doctorAlertText, patientAlertText } from './alertText';
 
 export const symptomsController = {
   /**
@@ -57,6 +59,8 @@ export const symptomsController = {
         where: { id: patientId },
         include: {
           pregnancies: { orderBy: { id: 'desc' }, take: 1 },
+          risk_assessments: { orderBy: { created_at: 'desc' }, take: 1, select: { tier: true } },
+          intake_responses: { select: { question_key: true, answer: true } },
         },
       });
 
@@ -129,21 +133,33 @@ export const symptomsController = {
         let smsSentAt: Date | null = null;
         let whatsappSentAt: Date | null = null;
 
-        // Look up doctor details for notifications
-        let doctorPhone: string | null = null;
+        // Who gets the doctor alert: her doctor (or the on-call doctor); if neither is set, every doctor with a phone
+        let doctorPhones: string[] = [];
         if (doctorId) {
           const doctor = await prisma.doctor.findUnique({ where: { id: doctorId } });
-          doctorPhone = doctor?.phone_number || null;
+          if (doctor?.phone_number) doctorPhones = [doctor.phone_number];
+        } else {
+          const doctors = await prisma.doctor.findMany({ select: { phone_number: true } });
+          doctorPhones = doctors.map((d) => d.phone_number).filter((p): p is string => !!p);
         }
 
         const triggerDescriptions = dangerResult.triggers.map((t) => t.description);
+        // The patient gets plain instructions; the doctor gets the clinical details and her history
+        const patientMsg = patientAlertText(symptoms.map((s: any) => s.symptom_key));
+        const doctorMsg = doctorAlertText({
+          name: patient.name,
+          phone: patient.phone_number,
+          age: patient.age,
+          egaWeeks,
+          symptoms,
+          triggers: triggerDescriptions,
+          input: buildRiskInput(patient, pregnancy, patient.intake_responses),
+          riskTier: patient.risk_assessments[0]?.tier ?? null,
+        });
 
         try {
           // Send SMS to patient
-          await termiiService.sendSMS({
-            to: patient.phone_number,
-            sms: `🚨 9CARE ALERT: ${triggerDescriptions.join('; ')}. Please proceed to the hospital immediately.`,
-          });
+          await termiiService.sendSMS({ to: patient.phone_number, sms: patientMsg });
           smsSentAt = new Date();
         } catch (err) {
           logger.error({ err, patientId }, 'Failed to send patient SMS alert');
@@ -153,25 +169,21 @@ export const symptomsController = {
         const patientWhatsapp = whatsappRecipient(patient);
         if (patientWhatsapp) {
           try {
-            await whatsappService.sendMessage({
-              to: patientWhatsapp,
-              message: `🚨 9CARE EMERGENCY: ${triggerDescriptions.join('; ')}. Please go to the hospital immediately or call your doctor.`,
-            });
+            await whatsappService.sendMessage({ to: patientWhatsapp, message: patientMsg });
             whatsappSentAt = new Date();
           } catch (err) {
             logger.error({ err, patientId }, 'Failed to send patient WhatsApp alert');
           }
         }
 
-        if (isSmsPhone(doctorPhone)) {
-          const doctorMsg = `9Care: ${patient.name || 'A patient'} reported danger signs (${triggerDescriptions.join('; ')}). Call ${patient.phone_number}.`;
+        for (const doctorPhone of doctorPhones.filter((p) => isSmsPhone(p))) {
           try {
-            await termiiService.sendSMS({ to: doctorPhone as string, sms: doctorMsg });
+            await termiiService.sendSMS({ to: doctorPhone, sms: doctorMsg });
           } catch (err) {
             logger.error({ err, patientId }, 'Failed to send doctor SMS alert');
           }
           try {
-            await whatsappService.sendMessage({ to: doctorPhone as string, message: doctorMsg });
+            await whatsappService.sendMessage({ to: doctorPhone, message: doctorMsg });
           } catch (err) {
             logger.error({ err, patientId }, 'Failed to send doctor WhatsApp alert');
           }

@@ -4,6 +4,7 @@ import { logger } from '../../utils/logger';
 import { isSmsPhone, splitRiskReasons } from '../../utils/contact';
 import { termiiService } from '../../services/termii';
 import { whatsappService } from '../../services/whatsapp';
+import { brevoService } from '../../services/brevo';
 import { groqChat } from '../../services/ai';
 import { calculateEGAWeeks } from '../../services/ega-calculator';
 import { humanizeSymptom } from '../../services/summary-generator';
@@ -67,14 +68,50 @@ export async function sendToPhone(phone: string | null | undefined, text: string
   return null;
 }
 
-/** A new message (or a reminder): every doctor with a phone number. */
+/**
+ * Doctors get every channel so they don't miss it (they aren't watching the site):
+ * SMS and email always, WhatsApp too when the clinic WhatsApp is connected.
+ */
+async function alertDoctor(doctor: { phone_number: string | null; email: string | null }, text: string, subject: string, link: string) {
+  let reached = false;
+  if (doctor.phone_number && isSmsPhone(doctor.phone_number)) {
+    try {
+      await termiiService.sendSMS({ to: doctor.phone_number, sms: text });
+      reached = true;
+    } catch (err) {
+      logger.warn({ err }, 'Chat alert: doctor SMS failed');
+    }
+    try {
+      const { message_id } = await whatsappService.sendMessage({ to: doctor.phone_number, message: text });
+      if (message_id) reached = true;
+    } catch (err) {
+      logger.warn({ err }, 'Chat alert: doctor WhatsApp failed');
+    }
+  }
+  if (doctor.email) {
+    try {
+      await brevoService.sendEmail({
+        to: doctor.email,
+        subject,
+        htmlContent: `<p>${text.replace(link, '')}</p><p><a href="${link}">Open the chat on 9Care AI</a></p>`,
+      });
+      reached = true;
+    } catch (err) {
+      logger.warn({ err }, 'Chat alert: doctor email failed');
+    }
+  }
+  return reached;
+}
+
+/** A new message (or a reminder): every doctor. */
 export async function notifyAllDoctors(conversationId: string, reminder = false) {
-  const doctors = await prisma.doctor.findMany({ select: { id: true, phone_number: true } });
+  const doctors = await prisma.doctor.findMany({ select: { id: true, phone_number: true, email: true } });
   const link = doctorChatLink(conversationId);
   const text = reminder ? DOCTOR_REMINDER_TEXT(link) : DOCTOR_NEW_CHAT_TEXT(link);
+  const subject = reminder ? '9Care AI: a patient is still waiting for a reply' : '9Care AI: a patient needs help';
   let sent = 0;
   for (const d of doctors) {
-    if (await sendToPhone(d.phone_number, text)) sent += 1;
+    if (await alertDoctor(d, text, subject, link)) sent += 1;
   }
   logger.info({ conversationId, doctors: doctors.length, sent, reminder }, 'Doctors told about a patient chat');
   return sent;
@@ -83,14 +120,16 @@ export async function notifyAllDoctors(conversationId: string, reminder = false)
 /** A follow-up in her chat with one doctor: only that doctor, once until they read it. */
 export async function notifyAssignedDoctor(conversation: { id: string; doctor_id: string | null; doctor_notified_at: Date | null }) {
   if (!conversation.doctor_id || conversation.doctor_notified_at) return false;
-  const doctor = await prisma.doctor.findUnique({ where: { id: conversation.doctor_id }, select: { phone_number: true } });
+  const doctor = await prisma.doctor.findUnique({ where: { id: conversation.doctor_id }, select: { phone_number: true, email: true } });
   // Claim the notification first so two quick messages send one SMS
   const { count } = await prisma.chatConversation.updateMany({
     where: { id: conversation.id, doctor_notified_at: null },
     data: { doctor_notified_at: new Date() },
   });
   if (!count) return false;
-  return !!(await sendToPhone(doctor?.phone_number, DOCTOR_FOLLOW_UP_TEXT(doctorChatLink(conversation.id))));
+  if (!doctor) return false;
+  const link = doctorChatLink(conversation.id);
+  return alertDoctor(doctor, DOCTOR_FOLLOW_UP_TEXT(link), '9Care AI: your patient sent a new message', link);
 }
 
 /** A doctor replied while she is away: one message until she reads it. */

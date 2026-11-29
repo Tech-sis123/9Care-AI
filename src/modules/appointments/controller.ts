@@ -81,6 +81,16 @@ export const appointmentsController = {
         return;
       }
 
+      // Patients book only their first clinic visit; after that the clinic books her visits
+      // and she can reschedule them (PATCH /appointments/:id/reschedule)
+      const earlier = await prisma.appointment.findFirst({
+        where: { patient_id: patientId, status: { in: ['booked', 'completed'] } },
+        select: { id: true },
+      });
+      if (earlier) {
+        throw new ConflictError('Your clinic books your next visits. You can reschedule your upcoming visit from your home screen.');
+      }
+
       const slotStartDate = new Date(slot_start);
       const slotEndDate = new Date(slotStartDate.getTime() + SLOT_DURATION_MIN * 60 * 1000);
 
