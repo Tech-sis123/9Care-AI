@@ -104,16 +104,52 @@ async function alertDoctor(doctor: { phone_number: string | null; email: string 
 }
 
 /** A new message (or a reminder): every doctor. */
+/**
+ * The clinical team's broadcast contacts (from the chat spec): they always get every new
+ * patient message and reminder, on top of the doctor accounts on 9Care.
+ */
+export const BROADCAST_CONTACTS: { name: string; phone_number: string; email: string }[] = [
+  { name: 'Okafor Wealth', phone_number: '+2348034027044', email: 'wokafor5@gmail.com' },
+  { name: 'Maureen Etuonovbe', phone_number: '+2347064233429', email: 'maureenetuonovbe@gmail.com' },
+  { name: 'Delight', phone_number: '+2348183771600', email: 'delightigbinomwanhia@gmail.com' },
+];
+
+type Recipient = { phone_number: string | null; email: string | null };
+const phoneKey = (p: string | null) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+const emailKey = (e: string | null) => (e ? e.trim().toLowerCase() : '');
+
+/**
+ * Doctor accounts plus the broadcast contacts, one entry per person: a contact whose phone or
+ * email already belongs to a doctor account is merged into it (and fills a missing phone or email).
+ */
+export function broadcastRecipients(doctors: Recipient[], contacts: Recipient[] = BROADCAST_CONTACTS): Recipient[] {
+  const list: Recipient[] = doctors.map((d) => ({ phone_number: d.phone_number, email: d.email }));
+  for (const c of contacts) {
+    const same = list.find(
+      (r) => (phoneKey(c.phone_number) && phoneKey(r.phone_number) === phoneKey(c.phone_number)) || (emailKey(c.email) && emailKey(r.email) === emailKey(c.email))
+    );
+    if (same) {
+      same.phone_number = same.phone_number || c.phone_number;
+      same.email = same.email || c.email;
+    } else {
+      list.push({ phone_number: c.phone_number, email: c.email });
+    }
+  }
+  return list;
+}
+
+/** A new message (or a reminder): every doctor account and every broadcast contact. */
 export async function notifyAllDoctors(conversationId: string, reminder = false) {
   const doctors = await prisma.doctor.findMany({ select: { id: true, phone_number: true, email: true } });
+  const recipients = broadcastRecipients(doctors);
   const link = doctorChatLink(conversationId);
   const text = reminder ? DOCTOR_REMINDER_TEXT(link) : DOCTOR_NEW_CHAT_TEXT(link);
   const subject = reminder ? '9Care AI: a patient is still waiting for a reply' : '9Care AI: a patient needs help';
   let sent = 0;
-  for (const d of doctors) {
-    if (await alertDoctor(d, text, subject, link)) sent += 1;
+  for (const r of recipients) {
+    if (await alertDoctor(r, text, subject, link)) sent += 1;
   }
-  logger.info({ conversationId, doctors: doctors.length, sent, reminder }, 'Doctors told about a patient chat');
+  logger.info({ conversationId, recipients: recipients.length, sent, reminder }, 'Doctors told about a patient chat');
   return sent;
 }
 

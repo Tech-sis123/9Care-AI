@@ -76,7 +76,7 @@ vi.mock('../src/services/brevo', () => ({ brevoService: { sendEmail: vi.fn(async
 
 import { chatController } from '../src/modules/chat/controller';
 import { messageSchema } from '../src/modules/chat/routes';
-import { processChatNotifications, PATIENT_REPLY_TEXT, REMINDER_MINUTES } from '../src/modules/chat/service';
+import { broadcastRecipients, processChatNotifications, PATIENT_REPLY_TEXT, REMINDER_MINUTES } from '../src/modules/chat/service';
 
 const mockRes = () => {
   const res: any = {};
@@ -88,7 +88,7 @@ const call = async (fn: any, user: any, params: any = {}, body: any = undefined)
   const res = mockRes();
   const next = vi.fn();
   await fn({ user, params, body: body && messageSchema.parse(body) } as any, res, next);
-  await new Promise((r) => setTimeout(r, 0)); // let background notifications finish
+  await new Promise((r) => setTimeout(r, 25)); // let background notifications (several recipients) finish
   return { res, next, json: res.json.mock.calls[0]?.[0], error: next.mock.calls[0]?.[0] };
 };
 const patient = { id: 'p1', role: 'patient' };
@@ -123,22 +123,22 @@ describe('chat with a doctor', () => {
     const { json } = await call(chatController.start, patient, {}, { body: 'I have a headache' });
     expect(json.conversation.messages.map((m: any) => m.sender)).toEqual(['patient', 'system']);
     expect(json.conversation.messages[1].body).toMatch(/doctor will reply soon/);
-    // WhatsApp not connected: SMS to both doctors, with a link to the chat and no health details
-    expect(sent.sms.map((s) => s.to).sort()).toEqual(['+2347064233429', '+2348034027044']);
+    // WhatsApp not connected: SMS to both doctors and the third broadcast contact (Delight), a link and no health details
+    expect(sent.sms.map((s) => s.to).sort()).toEqual(['+2347064233429', '+2348034027044', '+2348183771600']);
     expect(sent.sms[0].sms).toMatch(/A patient needs help on 9Care.*\/provider\?tab=chats&chat=/);
     expect(sent.sms[0].sms).not.toMatch(/headache/);
   });
 
   it('reaches doctors by SMS and email, and WhatsApp too when the clinic WhatsApp is connected', async () => {
     await call(chatController.start, patient, {}, { body: 'Hello' });
-    expect(sent.sms).toHaveLength(2);
-    expect(emails.map((e) => e.to).sort()).toEqual(['morin@example.com', 'okafor@example.com']);
+    expect(sent.sms).toHaveLength(3);
+    expect(emails.map((e) => e.to).sort()).toEqual(['delightigbinomwanhia@gmail.com', 'morin@example.com', 'okafor@example.com']);
     expect(sent.wa).toHaveLength(0);
     sent.sms.length = 0;
     sent.waReady = true;
     await call(chatController.start, patient, {}, { body: 'Hello again' });
-    expect(sent.wa).toHaveLength(2);
-    expect(sent.sms).toHaveLength(2);
+    expect(sent.wa).toHaveLength(3);
+    expect(sent.sms).toHaveLength(3);
   });
 
   it('gives the chat to the first doctor who replies; the second is turned away', async () => {
@@ -215,5 +215,22 @@ describe('chat with a doctor', () => {
 
   it('rejects an empty message', () => {
     expect(messageSchema.safeParse({ body: '   ' }).success).toBe(false);
+  });
+});
+
+describe('broadcast contacts from the chat spec', () => {
+  it('always included, one message per person when they already have a doctor account', () => {
+    const list = broadcastRecipients([
+      { phone_number: '08034027044', email: 'okafor@clinic.ng' }, // Okafor Wealth's number, another email
+      { phone_number: null, email: 'MaureenEtuonovbe@gmail.com' }, // Maureen's account, no phone saved
+      { phone_number: '+2348011111111', email: 'other@example.com' },
+    ]);
+    expect(list).toEqual([
+      { phone_number: '08034027044', email: 'okafor@clinic.ng' },
+      { phone_number: '+2347064233429', email: 'MaureenEtuonovbe@gmail.com' },
+      { phone_number: '+2348011111111', email: 'other@example.com' },
+      { phone_number: '+2348183771600', email: 'delightigbinomwanhia@gmail.com' },
+    ]);
+    expect(broadcastRecipients([])).toHaveLength(3);
   });
 });
