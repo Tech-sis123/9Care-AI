@@ -230,7 +230,7 @@ const PatientDashboard = () => {
           </div>
           <div className="space-y-1 mb-6 pl-16">
             <p className="font-body-md text-on-surface">Dr. Adaeze Nwankwo</p>
-            <p className="font-body-md text-on-surface-variant text-sm">ANC Clinic B</p>
+            <p className="font-body-md text-on-surface-variant text-sm">ANC Clinic</p>
           </div>
           <div className="flex gap-3 pl-16">
             <button className="px-4 py-2 border border-outline rounded-lg text-sm font-label-sm text-on-surface-variant hover:bg-surface-container transition-colors">

@@ -367,7 +367,7 @@ const BookAppointment = () => {
                 </div>
                 <div>
                   <p className="text-label-sm font-label-sm text-outline uppercase tracking-widest">Clinic Location</p>
-                  <p className="font-headline-md text-xl text-tertiary">ANC Clinic B</p>
+                  <p className="font-headline-md text-xl text-tertiary">ANC Clinic</p>
                 </div>
               </div>
               <div className="pt-6 border-t border-dashed border-outline-variant">

@@ -249,8 +249,17 @@ const TourOverlay = ({ index, postpartum, onNext, onBack, onSkip, onMissing }) =
     const bottom = Math.max(...holes.map((h) => h.y + h.h));
     const centre = (Math.min(...holes.map((h) => h.x)) + Math.max(...holes.map((h) => h.x + h.w))) / 2;
     const left = Math.min(Math.max(EDGE, centre - cardW / 2), viewport.w - cardW - EDGE);
+    // Highlights apart from each other (e.g. WhatsApp and email): the space between them can hold the message
+    const sorted = [...holes].sort((a, b) => a.y - b.y);
+    let gapTop = null;
+    for (let i = 0; i < sorted.length - 1 && gapTop == null; i++) {
+      const from = sorted[i].y + sorted[i].h + GAP;
+      const to = sorted[i + 1].y - GAP;
+      if (to - from >= cardSize.h && from >= EDGE && from + cardSize.h <= viewport.h - EDGE) gapTop = from + (to - from - cardSize.h) / 2;
+    }
     if (viewport.h - bottom >= cardSize.h + GAP + EDGE) cardStyle = { left, top: bottom + GAP };
     else if (top >= cardSize.h + GAP + EDGE) cardStyle = { left, top: top - GAP - cardSize.h };
+    else if (gapTop != null) cardStyle = { left, top: gapTop };
     else cardStyle = { left, top: viewport.h - cardSize.h - EDGE };
   }
 

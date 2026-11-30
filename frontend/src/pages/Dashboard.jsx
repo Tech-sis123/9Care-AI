@@ -641,8 +641,8 @@ const PatientDashboard = () => {
 
       <PatientBottomNav active="home" onAskAI={() => setShowAI(true)} />
 
-      {/* No bubble here: the "Chat with a doctor" card says it; the button sits on the right, clear of the cards */}
-      <ChatContact initialBubble={false} side="right" />
+      {/* Same speech bubble as on the other pages; on the right so it doesn't cover the cards' text */}
+      <ChatContact side="right" />
 
       {/* AI Chat Panel */}
       {showAI && <AIChatPanel onClose={() => setShowAI(false)} />}

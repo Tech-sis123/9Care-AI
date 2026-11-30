@@ -659,7 +659,7 @@ const PatientProfile = () => {
               <span className="material-symbols-outlined text-primary">local_hospital</span>
             </div>
             <div>
-              <p className="font-body-md font-bold text-on-surface">ANC Clinic B</p>
+              <p className="font-body-md font-bold text-on-surface">ANC Clinic</p>
               <p className="font-body-md text-on-surface-variant text-sm">Partner Hospitals</p>
               {/* Doctor left as a dash until patients are assigned at each partner hospital */}
               <p className="font-label-sm text-outline text-xs mt-1">Doctor: {patient?.primary_doctor?.name || '—'}</p>

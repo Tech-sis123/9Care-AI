@@ -41,6 +41,8 @@ const NextVisitCard = ({ patientId, bookings, onBooked }) => {
   const [time, setTime] = useState('09:00');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  // Collapsed like the other sections on the patient page; tap the header to open
+  const [open, setOpen] = useState(false);
 
   const interval = useMemo(() => {
     const p = PRESETS.find((x) => x.id === preset);
@@ -69,11 +71,27 @@ const NextVisitCard = ({ patientId, bookings, onBooked }) => {
   };
 
   return (
-    <section className="bg-white border border-outline-variant/40 rounded-xl p-4 shadow-sm space-y-3" aria-labelledby="next-visit-title">
-      <div className="flex items-center gap-2">
-        <span className="material-symbols-outlined text-primary" aria-hidden>event_available</span>
-        <h3 id="next-visit-title" className="font-headline-md text-base text-on-surface">Book next visit</h3>
-      </div>
+    <section className="bg-white border border-outline-variant/40 rounded-xl overflow-hidden shadow-sm" aria-labelledby="next-visit-title">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between p-4 text-left hover:bg-surface-container-low transition-colors"
+      >
+        <span id="next-visit-title" className="font-label-sm text-on-surface font-semibold text-sm flex items-center gap-2">
+          Book next visit
+          {upcoming && (
+            <span className="font-label-sm text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+              {new Date(upcoming.slot_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: LAGOS })}
+            </span>
+          )}
+        </span>
+        <span className={`material-symbols-outlined text-on-surface-variant transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden>
+          expand_more
+        </span>
+      </button>
+      {open && (
+      <div className="px-4 pb-4 pt-3 border-t border-outline-variant/25 space-y-3">
       {upcoming && (
         <p className="text-sm text-on-surface-variant">
           Upcoming visit: <span className="font-semibold text-on-surface">{dateLabel(new Date(upcoming.slot_start))}</span>. Booking again moves it.
@@ -135,6 +153,8 @@ const NextVisitCard = ({ patientId, bookings, onBooked }) => {
       >
         {busy ? 'Booking…' : upcoming ? 'Move next visit' : 'Book next visit'}
       </button>
+      </div>
+      )}
     </section>
   );
 };
