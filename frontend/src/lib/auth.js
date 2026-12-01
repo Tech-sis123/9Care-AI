@@ -21,8 +21,16 @@ export const setDoctorAuth = (accessToken, refreshToken, doctor) => {
 export const getPatientToken = () => localStorage.getItem('mc_patient_token');
 export const getDoctorToken = () => localStorage.getItem('mc_doctor_token');
 export const getPatientId = () => localStorage.getItem('mc_patient_id');
-export const getPatientData = () => JSON.parse(localStorage.getItem('mc_patient') || 'null');
-export const getDoctorData = () => JSON.parse(localStorage.getItem('mc_doctor') || 'null');
+// A damaged saved copy must not crash the page: treat it as missing (the app reloads it from the server)
+const readJson = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key) || 'null');
+  } catch {
+    return null;
+  }
+};
+export const getPatientData = () => readJson('mc_patient');
+export const getDoctorData = () => readJson('mc_doctor');
 
 export const clearPatientAuth = () => {
   ['mc_patient_token', 'mc_patient_refresh', 'mc_patient_id', 'mc_patient'].forEach(k =>

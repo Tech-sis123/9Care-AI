@@ -165,7 +165,17 @@ const writePendingIntake = (patientId, pending) => {
  */
 export const saveIntake = async (patientId, domain, responses) => {
   try {
-    return await patientApi.patch(`/intake/${patientId}`, { domain, responses });
+    const res = await patientApi.patch(`/intake/${patientId}`, { domain, responses });
+    // These answers are on the server now: drop older copies still waiting on the phone,
+    // or sending the queue later would put the old answers back
+    const pending = readPendingIntake(patientId);
+    if (pending[domain]) {
+      const sent = new Set(responses.map((r) => r.question_key));
+      pending[domain] = pending[domain].filter((r) => !sent.has(r.question_key));
+      if (!pending[domain].length) delete pending[domain];
+      writePendingIntake(patientId, pending);
+    }
+    return res;
   } catch (err) {
     if (!err.response) {
       const pending = readPendingIntake(patientId);
@@ -178,15 +188,92 @@ export const saveIntake = async (patientId, domain, responses) => {
   }
 };
 
+// Questionnaire answers that go to her profile and pregnancy record (name, address, LMP,
+// G/P, blood group, genotype): same idea, newest value per field kept on the phone
+const pendingRecordKey = (patientId) => `mc_record_pending_${patientId}`;
+const RECORD_SAVERS = {
+  profile: (data) => patientApi.post('/patients/profile', data),
+  pregnancy: (data) => patientApi.post('/patients/pregnancy', data),
+};
+const readPendingRecord = (patientId) => {
+  try {
+    return JSON.parse(localStorage.getItem(pendingRecordKey(patientId)) || '{}') || {};
+  } catch {
+    return {};
+  }
+};
+const writePendingRecord = (patientId, pending) => {
+  try {
+    if (Object.keys(pending).length) localStorage.setItem(pendingRecordKey(patientId), JSON.stringify(pending));
+    else localStorage.removeItem(pendingRecordKey(patientId));
+  } catch {
+    /* storage full or blocked */
+  }
+};
+// The server refused it (not a network problem): retrying can never work
+const refusedByServer = (err) => {
+  const status = err?.response?.status;
+  return !!status && status >= 400 && status < 500 && ![401, 408, 429].includes(status);
+};
+
+/** Saves questionnaire fields to her profile or pregnancy record, kept on the phone if the network fails. */
+const saveRecordKeepingOffline = (kind) => async (patientId, data) => {
+  const fields = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
+  try {
+    const res = await RECORD_SAVERS[kind](fields);
+    // On the server now: drop older copies of these fields waiting on the phone
+    const pending = readPendingRecord(patientId);
+    if (pending[kind]) {
+      for (const k of Object.keys(fields)) delete pending[kind][k];
+      if (!Object.keys(pending[kind]).length) delete pending[kind];
+      writePendingRecord(patientId, pending);
+    }
+    return res;
+  } catch (err) {
+    if (!err.response && Object.keys(fields).length) {
+      const pending = readPendingRecord(patientId);
+      pending[kind] = { ...(pending[kind] || {}), ...fields };
+      writePendingRecord(patientId, pending);
+    }
+    throw err;
+  }
+};
+export const saveProfileKeepingOffline = saveRecordKeepingOffline('profile');
+export const savePregnancyKeepingOffline = saveRecordKeepingOffline('pregnancy');
+
 /** Sends answers saved on the phone while offline. Returns true when nothing is left to send. */
 export const flushPendingIntake = async (patientId) => {
+  const record = readPendingRecord(patientId);
+  for (const [kind, fields] of Object.entries(record)) {
+    if (!RECORD_SAVERS[kind]) {
+      delete record[kind];
+      writePendingRecord(patientId, record);
+      continue;
+    }
+    try {
+      await RECORD_SAVERS[kind](fields);
+      delete record[kind];
+      writePendingRecord(patientId, record);
+    } catch (err) {
+      if (!refusedByServer(err)) return false;
+      delete record[kind];
+      writePendingRecord(patientId, record);
+    }
+  }
   const pending = readPendingIntake(patientId);
   for (const [domain, responses] of Object.entries(pending)) {
     try {
       await patientApi.patch(`/intake/${patientId}`, { domain, responses });
       delete pending[domain];
       writePendingIntake(patientId, pending);
-    } catch {
+    } catch (err) {
+      // The server refused these answers (not a network problem): retrying can never work, and
+      // keeping them would block her submit forever. The form re-saves her current answers anyway.
+      if (refusedByServer(err)) {
+        delete pending[domain];
+        writePendingIntake(patientId, pending);
+        continue;
+      }
       return false;
     }
   }

@@ -7,7 +7,7 @@ import {
   updateDoctorPregnancy,
 } from '../lib/api';
 import { isDoctorAuthenticated } from '../lib/auth';
-import { readConsultationDraft, writeConsultationDraft } from '../lib/consultationDraft';
+import { unsavedConsultationDraft, writeConsultationDraft } from '../lib/consultationDraft';
 import {
   emptyInvestigations,
   mapPregnancyToInvestigations,
@@ -30,6 +30,9 @@ import {
   buildConsultPayload,
   countFilledConsult,
 } from '../lib/consultationNotes';
+
+/** Same chart fields (same objects): nothing changed between the two snapshots */
+const sameFields = (a, b) => !!a && !!b && a.booking === b.booking && a.investigations === b.investigations && a.consult === b.consult;
 
 /** Short unique code shown to doctors for search (MC-XXXXXX). */
 const formatPatientCode = (id) =>
@@ -263,6 +266,8 @@ const PatientDetailPanel = () => {
   const persistToServerRef = useRef(async () => {});
   const stateRef = useRef({ booking, investigations, consult });
   stateRef.current = { booking, investigations, consult };
+  // The fields as last saved to the server (same objects), to skip re-saving unchanged work
+  const syncedRef = useRef(null);
 
   const reloadPatient = useCallback(() => {
     if (!isReal) return Promise.resolve();
@@ -292,10 +297,11 @@ const PatientDetailPanel = () => {
       .finally(() => setLoadingSummary(false));
   }, [isReal, activePatient?.id]);
 
-  // Hydrate from pregnancy + local draft (draft wins so outages don't drop work)
+  // Hydrate from pregnancy + local draft. An unsaved draft wins so outages don't drop work;
+  // a draft already saved is ignored, so an old copy never overwrites newer notes from another doctor
   useEffect(() => {
     const applyDraft = (serverBooking, serverInv, serverConsult) => {
-      const draft = readConsultationDraft(patientKey);
+      const draft = unsavedConsultationDraft(patientKey);
       let nextBooking = serverBooking;
       let nextInv = migrateInvestigationsDraft(serverInv);
       let nextConsult = migrateConsultDraft(serverConsult);
@@ -560,7 +566,12 @@ const PatientDetailPanel = () => {
             /* non-blocking */
           }
         }
-        writeConsultationDraft(patientKey, snap);
+        // Saved: mark the draft so it is not restored over newer server data. If she kept typing
+        // while this save was in flight, leave the newer unsaved draft alone.
+        if (sameFields(stateRef.current, snap)) {
+          writeConsultationDraft(patientKey, snap, { synced: true });
+          syncedRef.current = snap;
+        }
         setSaveMsg(manual ? 'Review saved' : 'Saved');
         if (reload) {
           skipNextPersist.current = true;
@@ -583,11 +594,14 @@ const PatientDetailPanel = () => {
 
   useEffect(() => {
     if (!hydrated) return;
-    writeConsultationDraft(patientKey, stateRef.current);
     if (skipNextPersist.current) {
+      // Just loaded and the same as the server
       skipNextPersist.current = false;
+      writeConsultationDraft(patientKey, stateRef.current, { synced: true });
+      syncedRef.current = stateRef.current;
       return;
     }
+    writeConsultationDraft(patientKey, stateRef.current);
     const t = setTimeout(() => {
       void persistToServerRef.current({ manual: false });
     }, 1500);
@@ -596,6 +610,7 @@ const PatientDetailPanel = () => {
 
   useEffect(() => {
     const flush = () => {
+      if (sameFields(stateRef.current, syncedRef.current)) return; // nothing new since the last save
       writeConsultationDraft(patientKey, stateRef.current);
       if (hydrated) void persistToServerRef.current({ manual: false });
     };

@@ -245,7 +245,7 @@ const PatientProfile = () => {
       const { data } = await upsertProfile(payload);
       if (data?.patient) {
         setPatient(prev => ({ ...prev, ...data.patient }));
-        const existing = JSON.parse(localStorage.getItem('mc_patient') || '{}');
+        const existing = getPatientData() || {};
         localStorage.setItem('mc_patient', JSON.stringify({ ...existing, ...data.patient }));
       }
       setEditing(false);

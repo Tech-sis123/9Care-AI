@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { upsertProfile, addPregnancy, saveIntake, submitIntake, getPatientMe, getIntake, flushPendingIntake } from '../lib/api';
+import { saveIntake, submitIntake, getPatientMe, getIntake, flushPendingIntake, saveProfileKeepingOffline, savePregnancyKeepingOffline } from '../lib/api';
 import { getPatientId, isPatientAuthenticated, getPatientData } from '../lib/auth';
 
 // ── Colours (sky-blue theme) ─────────────────────────────────────────────────
@@ -1264,7 +1264,7 @@ const IntakeQuestionnaire = () => {
     setSaveError('');
     try {
       if (sId === 'biodata') {
-        await upsertProfile({
+        await saveProfileKeepingOffline(patientId, {
           name: data.name || undefined,
           occupation: data.occupation || undefined,
           education_level: data.education || undefined,
@@ -1313,7 +1313,7 @@ const IntakeQuestionnaire = () => {
         const lmp = data.lmpKnown
           ? data.lmpDate
           : (data.lmpYear && data.lmpMonth ? `${data.lmpYear}-${String(data.lmpMonth).padStart(2, '0')}-01` : undefined);
-        await addPregnancy({
+        await savePregnancyKeepingOffline(patientId, {
           lmp_date: lmp ? new Date(lmp).toISOString() : undefined,
           gravidity: data.gravidity === '' || data.gravidity == null || isNaN(Number(data.gravidity)) ? undefined : Number(data.gravidity),
           parity: isPrimigravida(data)
@@ -1324,7 +1324,7 @@ const IntakeQuestionnaire = () => {
       if (sId === 'index') {
         const lmp = data.lmpKnown ? data.lmpDate : (data.lmpYear && data.lmpMonth ? `${data.lmpYear}-${String(data.lmpMonth).padStart(2, '0')}-01` : undefined);
         // Persist "Not sure" so the chip reloads; risk engine treats unknown genotype as missing
-        await addPregnancy({
+        await savePregnancyKeepingOffline(patientId, {
           lmp_date: lmp ? new Date(lmp).toISOString() : undefined,
           blood_group: data.bloodGroup || undefined,
           genotype: data.genotype || undefined,

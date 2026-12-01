@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { recordPatientVisit } from '../lib/api';
-import { isPatientAuthenticated } from '../lib/auth';
+import { flushPendingIntake, recordPatientVisit } from '../lib/api';
+import { getPatientId, isPatientAuthenticated } from '../lib/auth';
 
 // A heartbeat while the app is open: the server counts a new visit only after 30+ minutes away,
 // and treats her as away (a doctor's reply is then sent by SMS/WhatsApp) after 3 minutes without one
@@ -14,6 +14,18 @@ let lastPing = 0;
  */
 const VisitTracker = () => {
   const { pathname } = useLocation();
+
+  // Health-profile answers saved on the phone during bad network go up whenever the app opens
+  // or the connection comes back, on any page (not only while the questionnaire is open)
+  useEffect(() => {
+    const send = () => {
+      const id = getPatientId();
+      if (isPatientAuthenticated() && id) flushPendingIntake(id).catch(() => {});
+    };
+    send();
+    window.addEventListener('online', send);
+    return () => window.removeEventListener('online', send);
+  }, []);
 
   useEffect(() => {
     const ping = () => {

@@ -8,7 +8,7 @@ import {
   patientLogin,
   registerPatientEmail,
 } from '../lib/api';
-import { setPatientAuth, isPatientAuthenticated, takeAfterLogin } from '../lib/auth';
+import { setPatientAuth, isPatientAuthenticated, takeAfterLogin, getPatientData } from '../lib/auth';
 import DateOfBirthField from '../components/DateOfBirthField';
 import { dateOfBirthIso, DATE_OF_BIRTH_ERROR } from '../lib/dateOfBirth';
 
@@ -177,7 +177,7 @@ const RegistrationFlow = () => {
       });
 
       if (data?.patient) {
-        const existing = JSON.parse(localStorage.getItem('mc_patient') || '{}');
+        const existing = getPatientData() || {};
         setPatientAuth(
           localStorage.getItem('mc_patient_token'),
           localStorage.getItem('mc_patient_refresh'),
