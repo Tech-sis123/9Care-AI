@@ -14,6 +14,7 @@ import { hasLessonContent, isLessonVisible, moduleStages, visibleStages } from '
 import { calculateEDD, calculateEGAWeeks, calculateEGADetailed } from '../../services/ega-calculator';
 import { logger } from '../../utils/logger';
 import { aiService } from '../../services/ai';
+import { doctorDraft, isUrgentQuestion, relatedLessons, type LessonLink } from '../../services/aiFollowUp';
 import { recordPatientSiteVisit } from '../../services/site-visits';
 import { isUsableEmail } from '../../utils/contact';
 import { whatsappContact, whatsappStatus } from '../../services/whatsappContact';
@@ -540,7 +541,38 @@ export const patientsController = {
 
       const responseText = await aiService.answerPatientQuestion(patient, question);
 
-      res.status(200).json({ answer: responseText });
+      // Under the answer: a way to reach a doctor (urgent for danger signs) and the clinic's own
+      // lessons on the topic. In an emergency she is sent to care, not to a lesson.
+      const urgent = isUrgentQuestion(String(question || ''), responseText);
+      let lessons: LessonLink[] = [];
+      if (!urgent) {
+        try {
+          const pregnancy = patient.pregnancies[0] || null;
+          const delivery = deliverySummary(pregnancy);
+          const stages = visibleStages({
+            egaWeeks: pregnancy?.lmp_date && !delivery.delivered ? calculateEGAWeeks(new Date(pregnancy.lmp_date)) : null,
+            delivered: delivery.delivered,
+            postpartum: delivery.delivered ? delivery.postpartum : null,
+          });
+          const published = await prisma.educationModule.findMany({
+            where: { status: 'published' },
+            select: { id: true, title: true, content_type: true, video_url: true, audio_url: true, article_url: true, body: true, transcript: true, week_number: true, stage: true },
+          });
+          lessons = relatedLessons(
+            String(question || ''),
+            published.filter((m) => hasLessonContent(m) && isLessonVisible(m, stages))
+          );
+        } catch (err) {
+          // Lessons are extra: the answer still goes out
+          logger.warn({ err }, 'Could not pick lessons for an AI answer');
+        }
+      }
+
+      res.status(200).json({
+        answer: responseText,
+        follow_up: { urgent, doctor_draft: doctorDraft(String(question || '')) },
+        lessons,
+      });
     } catch (err) {
       next(err);
     }

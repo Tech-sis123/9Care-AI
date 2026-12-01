@@ -16,6 +16,67 @@ import ConsentNotice from '../components/ConsentNotice';
 import ChatContact from '../components/ChatContact';
 import PatientBottomNav from '../components/PatientBottomNav';
 
+/** AI answer text with line breaks and **bold** kept (the model writes light markdown) */
+const AnswerText = ({ text }) => (
+  <div className="whitespace-pre-line">
+    {String(text || '')
+      .replace(/^#+\s*/gm, '')
+      .split(/(\*\*[^*]+\*\*)/g)
+      .map((part, i) => (/^\*\*[^*]+\*\*$/.test(part) ? <strong key={i}>{part.slice(2, -2)}</strong> : part))}
+  </div>
+);
+
+/**
+ * Under every answer: a link to a doctor (urgent styling for danger signs) and the clinic's
+ * own lessons on the topic, from the server.
+ */
+const AnswerFollowUp = ({ followUp, lessons }) => {
+  const navigate = useNavigate();
+  const toDoctor = () => navigate('/chat', { state: { draft: followUp.doctor_draft } });
+  return (
+    <div className="mt-3 space-y-2">
+      {lessons?.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-on-surface-variant mb-1">Learn more on 9Care</p>
+          <div className="space-y-1.5">
+            {lessons.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => navigate(`/education/${l.id}`)}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-outline-variant/40 text-left text-xs font-semibold text-primary hover:bg-primary/5"
+              >
+                {l.type === 'video' ? <Video className="w-4 h-4 flex-shrink-0" /> : <BookOpen className="w-4 h-4 flex-shrink-0" />}
+                <span className="flex-1">{l.title}</span>
+                <span className="text-[10px] font-normal text-on-surface-variant">{l.type === 'video' ? 'Video' : 'Lesson'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {followUp.urgent ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3">
+          <p className="flex items-start gap-2 text-xs font-semibold text-rose-800">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+            This may need care now. If you have a danger sign, go to the nearest hospital now.
+          </p>
+          <button type="button" onClick={toDoctor} className="mt-2 w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-rose-700 text-white text-xs font-semibold">
+            <MessageCircle className="w-4 h-4" /> Message a doctor now
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={toDoctor}
+          className="w-full flex items-center justify-center gap-2 py-2 rounded-xl border border-primary/30 text-primary text-xs font-semibold hover:bg-primary/5"
+        >
+          <MessageCircle className="w-4 h-4" /> Chat with a doctor about this
+        </button>
+      )}
+    </div>
+  );
+};
+
 const AIChatPanel = ({ onClose }) => {
   const [messages, setMessages] = useState([
     { role: 'ai', text: 'Hi! I\'m your 9Care AI assistant. Ask me anything about your pregnancy, symptoms, or health.' },
@@ -43,7 +104,7 @@ const AIChatPanel = ({ onClose }) => {
     setLoading(true);
     try {
       const { data } = await askPatientAI(q);
-      setMessages(prev => [...prev, { role: 'ai', text: data.answer }]);
+      setMessages(prev => [...prev, { role: 'ai', text: data.answer, followUp: data.follow_up, lessons: data.lessons || [] }]);
     } catch (err) {
       const msg = err.response?.status === 404
         ? 'Please complete your profile first so I can give personalised advice.'
@@ -96,7 +157,8 @@ const AIChatPanel = ({ onClose }) => {
                     : 'bg-surface-container text-on-surface rounded-tl-sm'
                 }`}
               >
-                {m.text}
+                <AnswerText text={m.text} />
+                {m.followUp && <AnswerFollowUp followUp={m.followUp} lessons={m.lessons} />}
               </div>
             </div>
           ))}
