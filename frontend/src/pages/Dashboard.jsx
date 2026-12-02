@@ -115,7 +115,11 @@ const AIChatPanel = ({ onClose }) => {
       const msg = err.response?.status === 404
         ? 'Please complete your profile first so I can give personalised advice.'
         : 'Sorry, I couldn\'t reach the AI right now. Please try again.';
-      setMessages(prev => [...prev, { role: 'ai', text: msg, error: true }]);
+      // The unanswered question stays on screen but is left out of the conversation sent next time
+      setMessages(prev => [
+        ...prev.map((m, i) => (i === prev.length - 1 && m.role === 'user' ? { ...m, error: true } : m)),
+        { role: 'ai', text: msg, error: true },
+      ]);
     } finally {
       setLoading(false);
     }
