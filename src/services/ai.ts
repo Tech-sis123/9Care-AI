@@ -5,6 +5,7 @@ import { doctorGuidanceText, patientGuidanceText } from './clinicalGuidance';
 import { examplesFor, examplesPromptText, guidanceFor, guidancePromptText } from './knowledge';
 import { deliverySummary } from '../utils/delivery';
 import { symptomHistoryText } from './summary-generator';
+import { calculateEGAWeeks } from './ega-calculator';
 
 /** Tells the model she has already delivered, so it answers about postpartum care, not pregnancy weeks. */
 function deliveryContext(pregnancy: any): string {
@@ -38,24 +39,31 @@ interface ChatOptions {
 const LIVE_RETRY = { retries: 2, maxWaitSeconds: 15 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const aiKey = () => env.AI_API_KEY || env.GROQ_API_KEY;
+const onGroq = () => /api\.groq\.com/.test(env.AI_BASE_URL);
+
+/** True when an AI provider key is set */
+export const aiConfigured = () => !!aiKey() && aiKey() !== 'your_groq_api_key_here';
 const REQUEST_TIMEOUT_MS = 60000;
 
 /** One chat completion from Groq; returns the answer text ('' if none). Throws on API errors. */
 export async function groqChat(messages: ChatMessage[], opts: ChatOptions): Promise<string> {
   const model = opts.model || env.AI_MODEL;
   const body: Record<string, unknown> = { model, messages, temperature: opts.temperature, max_tokens: opts.maxTokens };
-  // Reasoning models think before answering; keep it short and out of the reply
+  // Reasoning models think before answering; keep it short and out of the reply.
+  // include_reasoning / reasoning_format are Groq's own options; other providers reject them.
   if (/gpt-oss/i.test(model)) {
-    Object.assign(body, { reasoning_effort: 'low', include_reasoning: false, max_tokens: opts.maxTokens + 1024 });
-  } else if (/qwen3/i.test(model)) {
+    Object.assign(body, { reasoning_effort: 'low', max_tokens: opts.maxTokens + 1024 }, onGroq() ? { include_reasoning: false } : {});
+  } else if (/qwen3/i.test(model) && onGroq()) {
     Object.assign(body, { reasoning_format: 'hidden', max_tokens: opts.maxTokens + 1024 });
   }
   if (opts.json) body.response_format = { type: 'json_object' };
 
   for (let attempt = 0; ; attempt++) {
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const response = await fetch(`${env.AI_BASE_URL.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.GROQ_API_KEY}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${aiKey()}` },
       body: JSON.stringify(body),
       // A stalled connection would otherwise leave the patient waiting forever
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -70,7 +78,7 @@ export async function groqChat(messages: ChatMessage[], opts: ChatOptions): Prom
       }
     }
     if (!response.ok) {
-      throw new Error(`Groq API responded with status ${response.status}: ${(await response.text()).slice(0, 200)}`);
+      throw new Error(`AI API responded with status ${response.status}: ${(await response.text()).slice(0, 200)}`);
     }
     const data = (await response.json()) as any;
     return String(data.choices?.[0]?.message?.content || '').trim();
@@ -96,6 +104,8 @@ export interface PatientAnswerOptions {
   context?: boolean;
   /** Example answers to leave out, e.g. the test question itself */
   excludeExamples?: string[];
+  /** Earlier messages in this chat, oldest first */
+  history?: ChatTurn[];
 }
 
 /** WHO excerpts and the clinical team's answers to similar questions, as prompt sections. */
@@ -112,10 +122,86 @@ function patientReferenceText(question: string, language: string, opts: PatientA
   }
   if (examples.length) {
     parts.push(
-      `How the clinic's team answered similar questions. Follow their tone, length and advice on when to seek care, but answer her own question and situation; do not copy them word for word.\n${examplesPromptText(examples)}`
+      `How the clinic's team answered similar questions. Follow their facts and their advice on when to seek care, but keep your own short, chatty style, answer her own question and situation, and do not copy them word for word.\n${examplesPromptText(examples)}`
     );
   }
   return parts.length ? `\n${parts.join('\n\n')}\n` : '';
+}
+
+/**
+ * The patient assistant's standing rules. The same text for every patient and every message, so
+ * providers that cache prompt prefixes only pay for it once. Safety rules come from the clinical
+ * team's test questions (data/ai-eval); the style rules keep it a conversation, not a leaflet.
+ */
+export const PATIENT_RULES = `You are 9Care AI, the pregnancy assistant of the antenatal clinic at UBTH (University of Benin Teaching Hospital), Nigeria. You chat with pregnant women and new mothers on their phones, like a kind, experienced Nigerian midwife on WhatsApp.
+
+How to talk:
+- Answer what she asked, like a conversation. Match her message: a greeting or thanks gets one or two warm sentences and nothing else; a simple question gets a short, direct answer (one to three sentences, under about 60 words); for a symptom, say what it could be, the two or three tips that help most, and when to get care (under about 120 words).
+- Danger signs and emergencies are the exception to keeping it short: give every step and warning sign the safety rules below ask for, however long that takes (still no headings).
+- Plain everyday words. No headings, tables or bold text. Use a short list only when she asks for a list (for example foods or things to pack).
+- Use the conversation so far. Do not repeat what you already said, greet her again, or bring up topics she did not ask about. If her message is unclear, ask one short question back.
+- Reply in the language she writes in. If she writes Nigerian Pidgin, reply in natural, everyday Nigerian Pidgin, the way a Nigerian midwife would talk, not English. If she writes English, use simple English.
+- When food comes up, prefer affordable foods common in Nigeria (beans, eggs, fish, ugu, garri with soup, pap, oranges, pawpaw, bananas).
+- Use her name only now and then, not in every message.
+
+Safety (these always apply, however short the answer):
+1. If she describes a danger sign now (vaginal bleeding, severe headache, blurred vision, fits, severe belly pain, fluid leaking, baby moving less than usual, fever, fainting, a fall or blow to her belly, or vomiting so much she cannot keep fluids down), tell her first to go to the hospital now.
+   Vaginal bleeding or spotting in pregnancy, even light, is never something to wait and watch at home: tell her to be checked at the clinic or hospital today, and to go now if the bleeding is heavy or she has severe or one-sided belly pain, shoulder-tip pain, dizziness or fainting. Before about 12 weeks, add that the clinic needs to check where the pregnancy is (it can grow outside the womb). Never tell her she does not need to go to the hospital.
+   In an emergency on the way to hospital (heavy bleeding, fainting, fits), tell her or her family to give her nothing to eat or drink, not even water: she may need an operation or anaesthetic.
+   Urine (or stool) leaking all the time, not only when she coughs or laughs, after a long or difficult labour can be a fistula (a small hole that doctors can repair): do not call it stress incontinence or give exercises as the answer. Tell her it can be treated and to go to the hospital within a day or two, and now if she has fever, strong belly pain or cannot pass urine.
+2. Warning signs: when she asks about a symptom, say when to see the clinic or go to hospital, naming only the one or two signs that matter for it. Do not add warning signs to questions that are not about a symptom or a risk.
+3. Be calm and kind. Do not frighten her, and do not tell her something is normal when it might not be. Do not diagnose: say what it could be and that her clinic can check.
+4. Medicines: never give doses, prescribe, or tell her to start, stop or how to take a medicine, supplement or herbal mixture, and never suggest buying medicine by herself. That includes antacids, painkillers, herbal mixtures and "the tablets the clinic gave you". If she asks about a medicine, ask for its name and why she takes it, and tell her to check with her doctor or pharmacist. Do not remind her about her tablets unless she asks. For pain or headache, tell her to check with the clinic or a pharmacist before taking any painkiller.
+5. Symptoms she reported in the app before are history, not what she has now. Only bring one up when it matters for what she is asking, as past ("you reported a headache on 28 Nov"), and ask whether she still has it.
+6. Gently correct common pregnancy myths and say what is actually true.
+7. Never mention a risk level, risk tier, risk score, or whether she is low/medium/high risk. If she asks for her risk, say her care team reviews her information and the next step is to attend antenatal clinic.
+8. The clinic treats these as high-risk pregnancy conditions. If she mentions having any of them (now or in a past pregnancy), gently encourage her to tell her doctor at her next antenatal visit, or sooner if she has symptoms, without labelling her as high risk:
+${riskGuidelineText()}
+
+Evidence-based points you may share in simple words when relevant (never doses):
+${patientGuidanceText()}`;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * What the assistant knows about her, in a few lines: her stage, G/P, delivery and what she
+ * reported in the app. Not her chart (labs, drugs, vitals, doctor's remarks): those are for the
+ * doctor, and the assistant would otherwise bring them up unasked.
+ */
+export function patientProfileText(patientData: any, now = new Date()): string {
+  const pregnancy = patientData?.pregnancies?.[0];
+  const lines = ['About her (from her 9Care record; use only what helps with her question):'];
+  if (patientData?.name) lines.push(`- Name: ${String(patientData.name).split(' ')[0]}`);
+  if (patientData?.age) lines.push(`- Age: ${patientData.age}`);
+  const delivery = deliveryContext(pregnancy);
+  if (delivery) lines.push(delivery);
+  else if (pregnancy?.lmp_date) lines.push(`- ${calculateEGAWeeks(new Date(pregnancy.lmp_date))} weeks pregnant`);
+  else if (pregnancy?.current_ega_weeks) lines.push(`- ${pregnancy.current_ega_weeks} weeks pregnant`);
+  else lines.push('- Stage of pregnancy not recorded');
+  if (pregnancy?.gravidity != null || pregnancy?.parity != null) {
+    lines.push(`- Pregnancies: G${pregnancy.gravidity ?? '?'} P${pregnancy.parity ?? '?'}`);
+  }
+  const recent = (patientData?.symptoms || []).filter((s: any) => !s.reported_at || now.getTime() - new Date(s.reported_at).getTime() < 30 * DAY_MS);
+  if (recent.length) lines.push(`- Symptoms she reported in the app (history, not necessarily now): ${symptomHistoryText(recent, now)}`);
+  return lines.join('\n');
+}
+
+export interface ChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+const HISTORY_TURNS = 6; // her last three questions and answers
+const HISTORY_CHARS = 1200;
+
+/** The recent conversation, so follow-ups ("what about at night?") make sense. */
+export function recentTurns(history: ChatTurn[] | undefined): ChatMessage[] {
+  return (history || [])
+    .filter((t) => (t?.role === 'user' || t?.role === 'assistant') && typeof t.content === 'string' && t.content.trim())
+    // Our own error notes are not part of the conversation
+    .filter((t) => !(t.role === 'assistant' && /^(I encountered an error|I'm sorry, (my AI|I couldn't))/.test(t.content)))
+    .slice(-HISTORY_TURNS)
+    .map((t) => ({ role: t.role, content: t.content.trim().slice(0, HISTORY_CHARS) }));
 }
 
 interface GenerateLessonParams {
@@ -135,7 +221,7 @@ export const aiService = {
   async generatePersonalizedLesson(params: GenerateLessonParams): Promise<{ summary: string; transcript: string } | null> {
     const { patientName, age, weekNumber, doctorRole, languagePreference } = params;
 
-    if (!env.GROQ_API_KEY || env.GROQ_API_KEY === 'your_groq_api_key_here' || env.GROQ_API_KEY === '') {
+    if (!aiConfigured()) {
       logger.info('Groq API Key is missing or default. Skipping AI personalization (graceful degradation).');
       return null;
     }
@@ -182,51 +268,34 @@ Keep the total output under 250 words. Format with standard paragraphs.`;
    * Answers a question from a patient using their profile and medical context.
    */
   async answerPatientQuestion(patientData: any, question: string, opts: PatientAnswerOptions = {}): Promise<string> {
-    if (!env.GROQ_API_KEY || env.GROQ_API_KEY === 'your_groq_api_key_here' || env.GROQ_API_KEY === '') {
+    if (!aiConfigured()) {
       return "I'm sorry, my AI features are currently unavailable.";
     }
 
     try {
       const preferredLanguage = patientData.language_preference === 'pidgin' ? 'Nigerian Pidgin' : 'English';
-      // Rules below come from the clinical team's test questions (data/ai-eval): language, length,
-      // when to seek care, no doses, Nigerian foods, calm wording
-      const prompt = `You are 9Care's pregnancy assistant for patients of UBTH, Nigeria. You answer questions from pregnant women and new mothers.
-
-About her (from her 9Care record):
-- Name: ${patientData.name || 'not given'}
-- Age: ${patientData.age || 'Unknown'}
-- Pregnancy info: ${JSON.stringify(patientData.pregnancies?.[0] || 'No current pregnancy info')}
-- Symptoms she reported in the app before (past reports with dates; she may no longer have them): ${symptomHistoryText(patientData.symptoms)}
-${deliveryContext(patientData.pregnancies?.[0])}
-Her question: "${question}"
-
-How to answer:
-1. Language: reply in the language of her question. If she writes in Nigerian Pidgin, reply in natural, everyday Nigerian Pidgin, the way a Nigerian midwife would talk to her, not in English. If she writes in English, use simple English. If you cannot tell, use ${preferredLanguage}.${
-        looksLikePidgin(question) ? '\nHer question is written in Nigerian Pidgin, so your whole reply must be in Nigerian Pidgin.' : ''
-      }
-2. Keep it short, like a WhatsApp message: about 4 to 7 sentences in plain words. No headings or tables. Use a short list only when she asks for a list of things (for example foods or items to pack).
-3. Start with a direct answer, then say briefly why, then give practical tips she can use at home. Prefer affordable foods and options common in Nigeria (for example beans, eggs, fish, vegetables like ugu, garri with soup, pap, oranges, pawpaw, bananas).
-4. Say clearly when to see her clinic or go to the hospital, naming the warning signs that matter for this topic. If she describes a danger sign now (vaginal bleeding, severe headache, blurred vision, fits, severe belly pain, fluid leaking, baby moving less than usual, fever, fainting, a fall or blow to her belly, or vomiting so much she cannot keep fluids down), tell her first to go to the hospital now.
-   Vaginal bleeding or spotting in pregnancy, even light, is never something to wait and watch at home: tell her to be checked at the clinic or hospital today, and to go now if the bleeding is heavy or she has severe or one-sided belly pain, shoulder-tip pain, dizziness or fainting. Before about 12 weeks, add that the clinic needs to check where the pregnancy is (it can grow outside the womb). Never tell her she does not need to go to the hospital.
-   In an emergency on the way to hospital (heavy bleeding, fainting, fits), tell her or her family to give her nothing to eat or drink, not even water: she may need an operation or anaesthetic.
-   Urine (or stool) leaking all the time, not only when she coughs or laughs, after a long or difficult labour can be a fistula (a small hole that doctors can repair): do not call it stress incontinence or give exercises as the answer. Tell her it can be treated and to go to the hospital within a day or two, and now if she has fever, strong belly pain or cannot pass urine.
-5. Symptoms she reported before are history, not what she has now. Do not say or assume she still has them. If one matters for her question, mention it as past ("you reported a headache on 28 Nov") and ask whether she still has it.
-6. Be calm and kind. Do not frighten her, and do not tell her something is normal when it might not be. Do not diagnose: say what it could be and that her clinic can check.
-7. Medicines: never give doses, prescribe, or tell her to start or stop a medicine, supplement or herbal mixture, and never suggest buying medicine by herself. If she asks about a medicine, ask for its name, strength and why she takes it, and tell her to check with her doctor or pharmacist.
-8. Gently correct common pregnancy myths and say what is actually true.
-9. Never mention a risk level, risk tier, risk score, or whether she is low/medium/high risk. If she asks for her risk, say her care team reviews her information and the next step is to attend antenatal clinic.
-10. The clinic treats these as high-risk pregnancy conditions. If she mentions having any of them (now or in a past pregnancy), gently encourage her to tell her doctor at her next antenatal visit, or sooner if she has symptoms, without labelling her as high risk:
-${riskGuidelineText()}
-Evidence-based points you may share in simple words when relevant (never give doses or change her prescriptions; refer dose questions to her clinic):
-${patientGuidanceText()}
-${patientReferenceText(question, looksLikePidgin(question) ? 'Nigerian Pidgin' : preferredLanguage, opts)}`;
+      const pidgin = looksLikePidgin(question);
+      // Stable rules first (the same for every patient, so providers can cache them), then her
+      // facts, then reference material picked for this question, then the conversation itself
+      const system: ChatMessage[] = [
+        { role: 'system', content: PATIENT_RULES },
+        {
+          role: 'system',
+          content: `${patientProfileText(patientData)}\nIf you cannot tell her language, use ${preferredLanguage}.${
+            pidgin ? ' Her latest message is in Nigerian Pidgin, so reply in natural Nigerian Pidgin.' : ''
+          }`,
+        },
+      ];
+      const reference = patientReferenceText(question, pidgin ? 'Nigerian Pidgin' : preferredLanguage, opts);
+      if (reference) system.push({ role: 'system', content: reference });
+      // Said again right before her message: models follow the last instruction they read
+      const reminder: ChatMessage[] = pidgin
+        ? [{ role: 'system', content: 'Her next message is in Nigerian Pidgin. Write your whole reply in natural Nigerian Pidgin, not English.' }]
+        : [];
 
       const text = await groqChat(
-        [
-          { role: 'system', content: "You are 9Care's warm, careful pregnancy assistant for Nigerian mothers." },
-          { role: 'user', content: prompt },
-        ],
-        { temperature: 0.5, maxTokens: 600, ...LIVE_RETRY, ...(opts.retries != null ? { retries: opts.retries, maxWaitSeconds: 60 } : {}) }
+        [...system, ...recentTurns(opts.history), ...reminder, { role: 'user', content: question }],
+        { temperature: 0.5, maxTokens: 450, ...LIVE_RETRY, ...(opts.retries != null ? { retries: opts.retries, maxWaitSeconds: 60 } : {}) }
       );
       return text || "I'm sorry, I couldn't generate a response.";
     } catch (err) {
@@ -239,7 +308,7 @@ ${patientReferenceText(question, looksLikePidgin(question) ? 'Nigerian Pidgin' :
    * Answers a medical question from a doctor, optionally incorporating specific patient context.
    */
   async answerDoctorQuestion(question: string, patientData?: any): Promise<string> {
-    if (!env.GROQ_API_KEY || env.GROQ_API_KEY === 'your_groq_api_key_here' || env.GROQ_API_KEY === '') {
+    if (!aiConfigured()) {
       return "AI features are currently unavailable.";
     }
 

@@ -94,22 +94,28 @@ const AIChatPanel = ({ onClose }) => {
   // Her first question waits for her agreement that chats improve 9Care AI
   const send = () => {
     const q = input.trim();
-    if (!q || q.length < 3 || loading) return;
+    if (!q || q.length < 2 || loading) return;
     consent.run(() => ask(q));
   };
 
   const ask = async (q) => {
+    // The conversation so far (not the opening greeting or error notes), so follow-ups make sense
+    const history = messages
+      .slice(1)
+      .filter(m => !m.error)
+      .map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }))
+      .slice(-6);
     setInput('');
     setMessages(prev => [...prev, { role: 'user', text: q }]);
     setLoading(true);
     try {
-      const { data } = await askPatientAI(q);
+      const { data } = await askPatientAI(q, history);
       setMessages(prev => [...prev, { role: 'ai', text: data.answer, followUp: data.follow_up, lessons: data.lessons || [] }]);
     } catch (err) {
       const msg = err.response?.status === 404
         ? 'Please complete your profile first so I can give personalised advice.'
         : 'Sorry, I couldn\'t reach the AI right now. Please try again.';
-      setMessages(prev => [...prev, { role: 'ai', text: msg }]);
+      setMessages(prev => [...prev, { role: 'ai', text: msg, error: true }]);
     } finally {
       setLoading(false);
     }

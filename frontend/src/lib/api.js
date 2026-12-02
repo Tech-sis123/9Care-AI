@@ -359,8 +359,9 @@ export const markModuleComplete = module_id =>
 
 // ── AI Assistant ──────────────────────────────────────────────────────────────
 
-export const askPatientAI = (question) =>
-  patientApi.post('/patients/me/ask', { question });
+/** history: earlier messages in this chat, [{ role: 'user' | 'assistant', content }], oldest first */
+export const askPatientAI = (question, history = []) =>
+  patientApi.post('/patients/me/ask', { question, history });
 
 export const askDoctorAI = (question, patient_id) =>
   doctorApi.post('/providers/ask', patient_id ? { question, patient_id } : { question });

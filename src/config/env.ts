@@ -22,8 +22,12 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   LOG_LEVEL: z.string().default('info'),
   GROQ_API_KEY: z.string().default(''),
-  /// Groq model for all AI features. Groq retires models over time (llama-3.1-8b-instant is gone), so it's a setting.
+  /// Model for all AI features. Groq retires models over time (llama-3.1-8b-instant is gone), so it's a setting.
   AI_MODEL: z.string().default('openai/gpt-oss-120b'),
+  /// Any provider with an OpenAI-style chat API (Groq, OpenAI, Together, OpenRouter, Gemini's OpenAI endpoint...).
+  /// Leave both empty to keep using Groq with GROQ_API_KEY.
+  AI_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
+  AI_API_KEY: z.string().default(''),
   CRON_SECRET: z.string().default('my-super-secret-cron-key'),
   /// Clinic WhatsApp number for patient support (digits with country code, no +).
   /// Live number: +234 816 025 3713 (0816 025 3713)

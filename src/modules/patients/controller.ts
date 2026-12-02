@@ -525,7 +525,7 @@ export const patientsController = {
   async askAI(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const patientId = req.user!.id;
-      const { question } = req.body;
+      const { question, history } = req.body;
 
       const patient = await prisma.patient.findUnique({
         where: { id: patientId },
@@ -539,7 +539,7 @@ export const patientsController = {
         throw new NotFoundError('Patient not found');
       }
 
-      const responseText = await aiService.answerPatientQuestion(patient, question);
+      const responseText = await aiService.answerPatientQuestion(patient, question, { history });
 
       // Under the answer: a way to reach a doctor (urgent for danger signs) and the clinic's own
       // lessons on the topic. In an emergency she is sent to care, not to a lesson.

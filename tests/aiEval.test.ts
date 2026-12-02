@@ -129,18 +129,21 @@ describe('Groq calls', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse('Yes, e normal.'));
     const reply = await aiService.answerPatientQuestion({ language_preference: 'pidgin', pregnancies: [{ current_ega_weeks: 18 }] }, row.question);
     expect(reply).toBe('Yes, e normal.');
-    const prompt = JSON.parse(fetchMock.mock.calls[0][1]!.body as string).messages[1].content as string;
-    expect(prompt).toContain(row.question);
+    const messages = JSON.parse(fetchMock.mock.calls[0][1]!.body as string).messages as { role: string; content: string }[];
+    const prompt = messages.map((m) => m.content).join('\n');
+    // Her message on its own, last, with the Pidgin reminder right before it
+    expect(messages.at(-1)).toEqual({ role: 'user', content: row.question });
+    expect(messages.at(-2)!.content).toMatch(/Write your whole reply in natural Nigerian Pidgin/);
     expect(prompt).toMatch(/reply in natural, everyday Nigerian Pidgin/);
-    expect(prompt).toMatch(/If you cannot tell, use Nigerian Pidgin/);
-    expect(prompt).toMatch(/Her question is written in Nigerian Pidgin/);
-    expect(prompt).toMatch(/4 to 7 sentences/);
+    expect(prompt).toMatch(/If you cannot tell her language, use Nigerian Pidgin/);
+    expect(prompt).toMatch(/one to three sentences/);
     expect(prompt).toMatch(/never give doses/);
   });
 
   it('adds the clinical team’s answers to similar questions (not WHO text), except the hidden one or when switched off', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse('ok'));
-    const promptOf = (i: number) => JSON.parse(fetchMock.mock.calls[i][1]!.body as string).messages[1].content as string;
+    const promptOf = (i: number) =>
+      (JSON.parse(fetchMock.mock.calls[i][1]!.body as string).messages as { content: string }[]).map((m) => m.content).join('\n');
 
     await aiService.answerPatientQuestion({ pregnancies: [{ current_ega_weeks: 18 }] }, row.question, { excludeExamples: [`patient_assistant_v1#${row.id}`] });
     expect(promptOf(0)).toMatch(/How the clinic's team answered similar questions/);

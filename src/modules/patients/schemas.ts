@@ -56,7 +56,13 @@ export const createPregnancySchema = z.object({
 });
 
 export const askQuestionSchema = z.object({
-  question: z.string().min(5, "Question must be at least 5 characters long").max(500, "Question is too long"),
+  // Short messages ("hi", "ok", "why?") are normal in a conversation
+  question: z.string().trim().min(2, 'Please type a question').max(500, 'Question is too long'),
+  /** Earlier messages in this chat, oldest first (the server keeps only the last few) */
+  history: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(4000) }))
+    .max(20)
+    .optional(),
 });
 
 export const deliverySchema = z
