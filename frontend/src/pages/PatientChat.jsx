@@ -4,6 +4,8 @@ import { getChat, getChats, sendChatMessage, startChat } from '../lib/api';
 import { isPatientAuthenticated, rememberAfterLogin } from '../lib/auth';
 import { useAiConsent } from '../lib/aiConsent';
 import ConsentNotice from '../components/ConsentNotice';
+import WhatsAppIcon from '../components/WhatsAppIcon';
+import { supportWhatsappHref } from '../lib/whatsapp';
 
 const POLL_MS = 5000;
 
@@ -98,6 +100,18 @@ const EmergencyNote = () => (
   <p className="text-[11px] text-on-surface-variant text-center">In an emergency, don&apos;t wait for a reply. Go to the nearest hospital.</p>
 );
 
+/** The clinic's WhatsApp, for mothers who prefer it to chatting here */
+const WhatsAppOption = () => (
+  <a
+    href={supportWhatsappHref()}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-[#25D366]/50 text-sm font-semibold text-[#128C4A] bg-white hover:bg-[#25D366]/10"
+  >
+    <WhatsAppIcon className="w-4 h-4 shrink-0" /> Prefer WhatsApp? Message the clinic
+  </a>
+);
+
 /** /chat: her previous chats on top, a box for a new message at the bottom. */
 const ChatList = () => {
   const navigate = useNavigate();
@@ -186,6 +200,11 @@ const ChatList = () => {
             );
           })}
         </section>
+      )}
+      {chats !== null && (
+        <div className="pt-6">
+          <WhatsAppOption />
+        </div>
       )}
       <ConsentNotice {...consent.notice} />
     </Shell>

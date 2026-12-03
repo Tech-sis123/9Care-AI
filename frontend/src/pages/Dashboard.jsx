@@ -14,6 +14,8 @@ import { POSTPARTUM_DAYS } from '../lib/delivery';
 import { useAiConsent } from '../lib/aiConsent';
 import ConsentNotice from '../components/ConsentNotice';
 import ChatContact from '../components/ChatContact';
+import WhatsAppIcon from '../components/WhatsAppIcon';
+import { localWhatsappLabel, supportWhatsappHref } from '../lib/whatsapp';
 import PatientBottomNav from '../components/PatientBottomNav';
 
 /** AI answer text with line breaks and **bold** kept (the model writes light markdown) */
@@ -596,6 +598,23 @@ const PatientDashboard = () => {
           </span>
           <ChevronRight className="w-5 h-5 text-primary shrink-0 group-hover:translate-x-0.5 transition-transform" />
         </button>
+
+        {/* Or the clinic's WhatsApp, for mothers who prefer it (the clinical team asked to keep both) */}
+        <a
+          href={supportWhatsappHref(dashData?.support_whatsapp)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group flex items-center gap-4 bg-surface-container-lowest rounded-2xl p-5 card-shadow border border-[#25D366]/40 hover:border-[#25D366] transition-colors active:scale-[0.99]"
+        >
+          <span className="w-12 h-12 rounded-full bg-[#25D366]/15 flex items-center justify-center shrink-0">
+            <WhatsAppIcon className="w-6 h-6 text-[#128C4A]" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-headline-md text-lg text-on-surface">Chat on WhatsApp</span>
+            <span className="block text-sm text-on-surface-variant">Message the clinic on WhatsApp: {localWhatsappLabel(dashData?.support_whatsapp)}</span>
+          </span>
+          <ChevronRight className="w-5 h-5 text-[#128C4A] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+        </a>
 
         {/* Ask 9Care AI */}
         <button
