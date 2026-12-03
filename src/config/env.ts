@@ -28,6 +28,9 @@ const envSchema = z.object({
   /// Leave both empty to keep using Groq with GROQ_API_KEY.
   AI_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
   AI_API_KEY: z.string().default(''),
+  /// Web push signing keys. Optional: without them the server creates a pair once and keeps it in the database.
+  VAPID_PUBLIC_KEY: z.string().default(''),
+  VAPID_PRIVATE_KEY: z.string().default(''),
   CRON_SECRET: z.string().default('my-super-secret-cron-key'),
   /// Clinic WhatsApp number for patient support (digits with country code, no +).
   /// Live number: +234 816 025 3713 (0816 025 3713)

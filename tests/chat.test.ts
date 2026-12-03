@@ -72,6 +72,16 @@ vi.mock('../src/services/whatsapp', () => ({
 }));
 vi.mock('../src/services/ai', () => ({ groqChat: vi.fn(async () => 'Summary.') }));
 const emails = vi.hoisted(() => [] as { to: string; subject: string }[]);
+// Notifications on phones and computers (web push), recorded
+const pushed = vi.hoisted(() => [] as { to: string; body: string; url: string }[]);
+vi.mock('../src/services/push', async (orig) => {
+  const real: any = await orig();
+  return {
+    ...real,
+    pushToPatient: vi.fn(async (patientId: string, m: any) => { pushed.push({ to: `patient:${patientId}`, body: m.body, url: m.url }); return 1; }),
+    pushToDoctors: vi.fn(async (m: any, ids?: string[]) => { pushed.push({ to: ids ? `doctors:${ids.join(',')}` : 'doctors:all', body: m.body, url: m.url }); return 1; }),
+  };
+});
 vi.mock('../src/services/brevo', () => ({ brevoService: { sendEmail: vi.fn(async (p: any) => { emails.push(p); return { message_id: 'e' }; }) } }));
 
 import { chatController } from '../src/modules/chat/controller';
@@ -104,6 +114,7 @@ beforeEach(() => {
   sent.wa.length = 0;
   sent.waReady = false;
   emails.length = 0;
+  pushed.length = 0;
   db.patients.set('p1', { id: 'p1', name: 'Ada', phone_number: '+2348012345678', ai_consent_at: new Date(), last_seen_at: new Date() });
   db.doctors = [
     { id: 'dA', name: 'Morin', phone_number: '+2348034027044', email: 'morin@example.com' },
@@ -206,6 +217,31 @@ describe('chat with a doctor', () => {
     expect((await processChatNotifications()).reminders).toBe(1);
     expect(sent.sms[0].sms).toMatch(/still waiting/);
     expect((await processChatNotifications()).reminders).toBe(0);
+  });
+
+  it('notifies phones and computers for every message in the chat', async () => {
+    const { json } = await call(chatController.start, patient, {}, { body: 'I have a headache' });
+    const id = json.conversation.id;
+    // New chat: every doctor with notifications on, straight to the chat, no health details
+    expect(pushed).toEqual([{ to: 'doctors:all', body: expect.stringMatching(/waiting for a doctor/), url: `/provider?tab=chats&chat=${id}` }]);
+    expect(JSON.stringify(pushed)).not.toMatch(/headache/);
+    pushed.length = 0;
+    // Doctor replies: her phone, even while she is on the app (her phone hides it if this chat is open)
+    await call(chatController.replyAsDoctor, drA, { id }, { body: 'Hello' });
+    expect(pushed).toEqual([{ to: 'patient:p1', body: 'A doctor replied to your message. Tap to read.', url: `/chat/${id}` }]);
+    pushed.length = 0;
+    // Her follow-ups: only her doctor, every message (unlike SMS, which is once until read)
+    await call(chatController.sendMine, patient, { id }, { body: 'Follow-up 1' });
+    await call(chatController.sendMine, patient, { id }, { body: 'Follow-up 2' });
+    expect(pushed.map((p) => p.to)).toEqual(['doctors:dA', 'doctors:dA']);
+  });
+
+  it('reminds doctors by notification too when nobody picks a message up', async () => {
+    const { json } = await call(chatController.start, patient, {}, { body: 'Hello' });
+    db.conversations.get(json.conversation.id).created_at = minutesAgo(REMINDER_MINUTES + 1);
+    pushed.length = 0;
+    await processChatNotifications();
+    expect(pushed).toEqual([{ to: 'doctors:all', body: expect.stringMatching(/30 minutes/), url: expect.stringContaining(json.conversation.id) }]);
   });
 
   it('limits how many new chats she can start in an hour', async () => {

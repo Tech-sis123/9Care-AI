@@ -6,6 +6,7 @@ import { termiiService } from '../../services/termii';
 import { whatsappService } from '../../services/whatsapp';
 import { brevoService } from '../../services/brevo';
 import { groqChat } from '../../services/ai';
+import { PUSH_TEXT, pushToDoctors } from '../../services/push';
 import { calculateEGAWeeks } from '../../services/ega-calculator';
 import { humanizeSymptom } from '../../services/summary-generator';
 import { buildRiskInput } from '../risk/inputs';
@@ -146,10 +147,12 @@ export async function notifyAllDoctors(conversationId: string, reminder = false)
   const text = reminder ? DOCTOR_REMINDER_TEXT(link) : DOCTOR_NEW_CHAT_TEXT(link);
   const subject = reminder ? '9Care AI: a patient is still waiting for a reply' : '9Care AI: a patient needs help';
   let sent = 0;
+  // Phones and computers with notifications on hear first (free, instant); SMS/email as before
+  const pushed = await pushToDoctors(reminder ? PUSH_TEXT.doctorReminder(conversationId) : PUSH_TEXT.doctorNewChat(conversationId));
   for (const r of recipients) {
     if (await alertDoctor(r, text, subject, link)) sent += 1;
   }
-  logger.info({ conversationId, recipients: recipients.length, sent, reminder }, 'Doctors told about a patient chat');
+  logger.info({ conversationId, recipients: recipients.length, sent, pushed, reminder }, 'Doctors told about a patient chat');
   return sent;
 }
 

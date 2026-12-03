@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { closeDoctorChat, getDoctorChat, getDoctorChats, replyDoctorChat } from '../lib/api';
+import { closeDoctorChat, doctorApi, getDoctorChat, getDoctorChats, replyDoctorChat } from '../lib/api';
+import NotificationPrompt from './NotificationPrompt';
 
 const LIST_POLL_MS = 15000;
 const CHAT_POLL_MS = 5000;
@@ -226,6 +227,12 @@ const DoctorChats = () => {
         <h2 className="font-headline-lg text-amber-900 text-2xl">Patient chats</h2>
         <p className="font-body-md text-on-surface-variant/70 mt-1">The first doctor to reply takes the chat. Close it once the patient&apos;s request is resolved.</p>
       </div>
+      <NotificationPrompt
+        who="doctor"
+        api={doctorApi}
+        title="Get a notification when a patient sends a message"
+        text="New patient chats and messages in your chats will pop up on this phone or computer, even when 9Care is closed."
+      />
       {notice && <p className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm px-4 py-3">{notice}</p>}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(260px,340px)_1fr] gap-6 items-start">
         <div className={`space-y-6 ${openId ? 'hidden lg:block' : ''}`}>

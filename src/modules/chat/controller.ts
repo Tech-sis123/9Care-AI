@@ -3,6 +3,7 @@ import prisma from '../../config/prisma';
 import { AuthRequest } from '../../utils/types';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, TooManyRequestsError } from '../../utils/errors';
 import { logger } from '../../utils/logger';
+import { PUSH_TEXT, pushToDoctors, pushToPatient } from '../../services/push';
 import {
   CLOSED_MESSAGE,
   NEW_CHATS_PER_HOUR,
@@ -149,8 +150,12 @@ export const chatController = {
           data: { last_message_at: now, last_patient_message_at: now, patient_read_at: now },
         }),
       ]);
-      // Waiting for a doctor: everyone was already told. Assigned: tell that doctor once until they read it.
-      if (c.doctor_id) void notifyAssignedDoctor(c).catch((err) => logger.warn({ err }, 'Doctor follow-up alert failed'));
+      // Waiting for a doctor: everyone was already told. Assigned: a notification to that doctor's
+      // devices for every message (one per chat, replacing the last), and SMS/email once until they read it.
+      if (c.doctor_id) {
+        void pushToDoctors(PUSH_TEXT.doctorFollowUp(c.id), [c.doctor_id]);
+        void notifyAssignedDoctor(c).catch((err) => logger.warn({ err }, 'Doctor follow-up alert failed'));
+      }
       res.status(201).json({ message: messageView(message) });
     } catch (err) {
       next(err);
@@ -240,7 +245,9 @@ export const chatController = {
           data: { last_message_at: now, last_doctor_message_at: now, doctor_read_at: now, doctor_notified_at: null },
         }),
       ]);
-      // Only if she isn't on the app now; otherwise the minute job sends it if she leaves without reading
+      // A notification on her devices straight away (her phone hides it if she has this chat open).
+      // SMS only if she isn't on the app now; otherwise the minute job sends it if she leaves without reading.
+      void pushToPatient(c.patient_id, PUSH_TEXT.patientReply(id));
       void notifyPatientOfReply(id, now).catch((err) => logger.warn({ err }, 'Patient reply alert failed'));
       res.status(201).json({ message: messageView(message) });
     } catch (err) {

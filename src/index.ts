@@ -26,6 +26,7 @@ import educationRoutes from './modules/education/routes';
 import providerRoutes from './modules/providers/routes';
 import adminRoutes from './modules/admin/routes';
 import { patientChatRoutes, doctorChatRoutes } from './modules/chat/routes';
+import { pushRoutes } from './modules/push/routes';
 import { processChatNotifications } from './modules/chat/service';
 
 const app = express();
@@ -171,6 +172,7 @@ app.use('/appointments', appointmentRoutes);
 app.use('/education', educationRoutes);
 app.use('/chats', patientChatRoutes);
 app.use('/providers/chats', doctorChatRoutes); // before /providers
+app.use('/push', pushRoutes);
 app.use('/providers', providerRoutes);
 app.use('/admin', adminRoutes);
 

@@ -13,10 +13,13 @@ import {
   sendDoctorSms,
   getDoctorSmsJob,
   getDoctorChats,
+  doctorApi,
 } from '../lib/api';
 import { setDoctorAuth, clearDoctorAuth, isDoctorAuthenticated, getDoctorData } from '../lib/auth';
 import DoctorEducationManager from '../components/DoctorEducationManager';
 import DoctorChats from '../components/DoctorChats';
+import { NotificationSetting } from '../components/NotificationPrompt';
+import { disablePushOnSignOut, syncPushSubscription } from '../lib/push';
 import WhatsAppConnection from '../components/WhatsAppConnection';
 
 const RISK_COLORS = {
@@ -1981,6 +1984,9 @@ const SettingsView = ({ onEditProfile, onSignOut, doctor }) => {
           <p className="font-label-sm text-on-surface-variant uppercase text-xs tracking-widest">Alert Notifications</p>
         </div>
         <div className="divide-y divide-amber-50">
+          <div className="px-6">
+            <NotificationSetting api={doctorApi} label="Patient message notifications on this device" />
+          </div>
           {[
             { label: 'SMS Alerts',      sub: 'High-risk patient notifications', value: notifSMS,      set: setNotifSMS },
             { label: 'WhatsApp Alerts', sub: d.phone_number ? `Delivered to WhatsApp: ${d.phone_number}` : 'WhatsApp number not set — click "Edit profile" to configure', value: notifWhatsApp, set: setNotifWhatsApp },
@@ -2452,6 +2458,11 @@ const ProviderDashboard = () => {
     return () => clearInterval(t);
   }, [loggedIn]);
 
+  // Notifications already on for this computer: link them to whoever is signed in now
+  useEffect(() => {
+    if (loggedIn) syncPushSubscription(doctorApi);
+  }, [loggedIn]);
+
   const handleDoctorLogin = (doc) => {
     handleUpdateDoctor(doc);
     setLoggedIn(true);
@@ -2462,7 +2473,8 @@ const ProviderDashboard = () => {
     setSseAlerts(prev => prev.filter(a => a !== alert));
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    await disablePushOnSignOut(doctorApi);
     clearDoctorAuth();
     if (sseRef.current) sseRef.current.close();
     setLoggedIn(false);

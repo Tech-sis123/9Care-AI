@@ -419,3 +419,30 @@ model ChatMessage {
   @@index([conversation_id, created_at])
   @@map("chat_messages")
 }
+
+/// A phone or computer that agreed to get notifications (web push). One row per browser;
+/// it belongs to whoever last signed in on it (a patient or a doctor).
+model PushSubscription {
+  id              String    @id @default(uuid())
+  endpoint        String    @unique
+  p256dh          String
+  auth            String
+  patient_id      String?
+  doctor_id       String?
+  user_agent      String?
+  created_at      DateTime  @default(now())
+  last_success_at DateTime?
+
+  @@index([patient_id])
+  @@index([doctor_id])
+  @@map("push_subscriptions")
+}
+
+/// Small server settings kept in the database (e.g. the push signing keys), so they need no hosting setup
+model AppSetting {
+  key        String   @id
+  value      String
+  updated_at DateTime @default(now()) @updatedAt
+
+  @@map("app_settings")
+}

@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getPatientMe, setPatientCredentials, upsertProfile, withdrawWhatsappConsent } from '../lib/api';
+import { getPatientMe, patientApi, setPatientCredentials, upsertProfile, withdrawWhatsappConsent } from '../lib/api';
+import { disablePushOnSignOut } from '../lib/push';
+import { NotificationSetting } from '../components/NotificationPrompt';
 import { AI_CONSENT_TEXT } from '../lib/aiConsent';
 import { getPatientData, setPatientAuth, clearPatientAuth } from '../lib/auth';
 import ChatContact from '../components/ChatContact';
@@ -174,7 +176,9 @@ const PatientProfile = () => {
     }
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    // This phone stops getting her message notifications (it may be shared)
+    await disablePushOnSignOut(patientApi);
     clearPatientAuth();
     navigate('/');
   };
@@ -608,6 +612,16 @@ const PatientProfile = () => {
             >
               {needsPassword ? 'Set Password' : 'Change Password'}
             </button>
+          </div>
+        </section>
+
+        {/* Notifications on this phone for doctor replies */}
+        <section className="bg-white rounded-xl card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-outline-variant/20">
+            <p className="font-label-sm text-on-surface-variant text-xs uppercase tracking-widest">Notifications</p>
+          </div>
+          <div className="px-6 py-1">
+            <NotificationSetting api={patientApi} label="Doctor reply notifications" />
           </div>
         </section>
 

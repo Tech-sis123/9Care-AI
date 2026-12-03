@@ -359,6 +359,9 @@ export const markModuleComplete = module_id =>
 
 // ── AI Assistant ──────────────────────────────────────────────────────────────
 
+/** The key browsers need to subscribe to notifications (public) */
+export const getPushPublicKey = () => axios.get(`${BASE}/push/public-key`);
+
 /** history: earlier messages in this chat, [{ role: 'user' | 'assistant', content }], oldest first */
 export const askPatientAI = (question, history = []) =>
   patientApi.post('/patients/me/ask', { question, history });

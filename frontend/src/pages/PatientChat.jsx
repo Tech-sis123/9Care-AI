@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { getChat, getChats, sendChatMessage, startChat } from '../lib/api';
+import { getChat, getChats, patientApi, sendChatMessage, startChat } from '../lib/api';
+import NotificationPrompt from '../components/NotificationPrompt';
 import { isPatientAuthenticated, rememberAfterLogin } from '../lib/auth';
 import { useAiConsent } from '../lib/aiConsent';
 import ConsentNotice from '../components/ConsentNotice';
@@ -283,6 +284,15 @@ const Conversation = ({ id }) => {
         ))
       }
     >
+      {chat && !closed && (
+        <NotificationPrompt
+          who="patient"
+          api={patientApi}
+          className="mb-4"
+          title="Get a notification when the doctor replies"
+          text="We will let you know on this phone as soon as a doctor answers, even when 9Care is closed."
+        />
+      )}
       {!chat ? (
         <p className="text-sm text-on-surface-variant text-center py-10">Loading…</p>
       ) : (
