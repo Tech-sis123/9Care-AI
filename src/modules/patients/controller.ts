@@ -81,18 +81,20 @@ export const patientsController = {
         data: dataUpdate,
       });
 
-      // Audit log
-      await prisma.auditLog.create({
-        data: {
-          actor_type: 'patient',
-          actor_id: patientId,
-          action: 'profile_updated',
-          resource_type: 'patient',
-          resource_id: patientId,
-          before: before as any,
-          after: patient as any,
-        },
-      });
+      // Audit log in the background: she should not wait for it on a slow network
+      prisma.auditLog
+        .create({
+          data: {
+            actor_type: 'patient',
+            actor_id: patientId,
+            action: 'profile_updated',
+            resource_type: 'patient',
+            resource_id: patientId,
+            before: before as any,
+            after: patient as any,
+          },
+        })
+        .catch((err) => logger.warn({ err, patientId }, 'profile audit log failed'));
 
       const { password_hash: _pw, ...safePatient } = patient;
       res.status(200).json({ patient: safePatient, dropped_fields: res.locals?.droppedFields ?? [] });
@@ -164,17 +166,20 @@ export const patientsController = {
         });
       }
 
-      await prisma.auditLog.create({
-        data: {
-          actor_type: 'patient',
-          actor_id: patientId,
-          action: existing ? 'pregnancy_updated' : 'pregnancy_created',
-          resource_type: 'pregnancy',
-          resource_id: pregnancy.id,
-          before: existing as any,
-          after: pregnancy as any,
-        },
-      });
+      // Audit log in the background: she should not wait for it on a slow network
+      prisma.auditLog
+        .create({
+          data: {
+            actor_type: 'patient',
+            actor_id: patientId,
+            action: existing ? 'pregnancy_updated' : 'pregnancy_created',
+            resource_type: 'pregnancy',
+            resource_id: pregnancy.id,
+            before: existing as any,
+            after: pregnancy as any,
+          },
+        })
+        .catch((err) => logger.warn({ err, patientId }, 'pregnancy audit log failed'));
 
       res.status(existing ? 200 : 201).json({ pregnancy, dropped_fields: res.locals?.droppedFields ?? [] });
     } catch (err) {
