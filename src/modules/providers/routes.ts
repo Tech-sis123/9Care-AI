@@ -4,6 +4,7 @@ import { whatsappConnectionController } from './whatsappConnection';
 import { authenticate } from '../../middleware/auth';
 import { rbac } from '../../middleware/rbac';
 import { validate } from '../../middleware/validate';
+import { validateLenient } from '../../middleware/validateLenient';
 import {
   queueQuerySchema,
   visitNotesSchema,
@@ -94,7 +95,8 @@ router.patch(
   authenticate,
   rbac('doctor', 'department_head'),
   validate(patientIdParamSchema, 'params'),
-  validate(doctorPregnancyUpdateSchema),
+  // One bad value is dropped (and reported back) instead of rejecting the whole save
+  validateLenient(doctorPregnancyUpdateSchema),
   providersController.updatePatientPregnancy
 );
 

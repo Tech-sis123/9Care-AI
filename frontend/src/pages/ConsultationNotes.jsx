@@ -73,7 +73,7 @@ const bpPrCell = (row) => {
 
 const ScreenShell = ({ title, subtitle, saveMsg, saving, onBack, onSave, children }) => {
   const offline = saveMsg && /locally|offline|sync when/i.test(saveMsg);
-  const err = saveMsg && !/saved/i.test(saveMsg);
+  const err = saveMsg && (/not saved|except/i.test(saveMsg) || !/saved/i.test(saveMsg));
   return (
     <div className="bg-background text-on-surface font-body-md min-h-screen flex flex-col">
       <div className="grain-overlay pointer-events-none" />

@@ -50,7 +50,21 @@ app.use((req, res, next) => {
 
 app.use(express.json());
 app.use(requestId);
-app.use(pinoHttp({ logger }));
+app.use(
+  pinoHttp({
+    logger,
+    // Never write login tokens or cookies to the logs: anyone who can read the
+    // logs could reuse them to act as that doctor or patient.
+    redact: {
+      paths: [
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'res.headers["set-cookie"]',
+      ],
+      censor: '[redacted]',
+    },
+  })
+);
 
 // ─── Health Check ───────────────────────────────────────────
 app.get('/health', async (req, res) => {

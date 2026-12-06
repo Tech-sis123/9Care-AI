@@ -619,7 +619,12 @@ export const providersController = {
         logger.warn({ err, patientId }, 'Risk re-assessment after pregnancy update failed');
       }
 
-      res.status(existing ? 200 : 201).json({ pregnancy, risk });
+      // Fields removed by validateLenient: saved everything else, tell the doctor what was skipped
+      const dropped_fields = res.locals.droppedFields ?? [];
+      if (dropped_fields.length) {
+        logger.warn({ patientId, dropped_fields }, 'Doctor pregnancy update: some fields were not saved');
+      }
+      res.status(existing ? 200 : 201).json({ pregnancy, risk, dropped_fields });
     } catch (err) {
       next(err);
     }
