@@ -620,7 +620,7 @@ export const providersController = {
       }
 
       // Fields removed by validateLenient: saved everything else, tell the doctor what was skipped
-      const dropped_fields = res.locals.droppedFields ?? [];
+      const dropped_fields = res.locals?.droppedFields ?? [];
       if (dropped_fields.length) {
         logger.warn({ patientId, dropped_fields }, 'Doctor pregnancy update: some fields were not saved');
       }

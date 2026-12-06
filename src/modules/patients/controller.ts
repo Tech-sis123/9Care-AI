@@ -95,7 +95,7 @@ export const patientsController = {
       });
 
       const { password_hash: _pw, ...safePatient } = patient;
-      res.status(200).json({ patient: safePatient });
+      res.status(200).json({ patient: safePatient, dropped_fields: res.locals?.droppedFields ?? [] });
     } catch (err) {
       next(err);
     }
@@ -176,7 +176,7 @@ export const patientsController = {
         },
       });
 
-      res.status(existing ? 200 : 201).json({ pregnancy });
+      res.status(existing ? 200 : 201).json({ pregnancy, dropped_fields: res.locals?.droppedFields ?? [] });
     } catch (err) {
       next(err);
     }

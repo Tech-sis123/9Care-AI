@@ -63,3 +63,39 @@ describe('validateLenient (doctor pregnancy save)', () => {
     expect(res.status).toHaveBeenCalledWith(400);
   });
 });
+
+import { createProfileSchema, createPregnancySchema } from '../src/modules/patients/schemas';
+
+describe('validateLenient (patient onboarding saves)', () => {
+  const runWith = (schema: any, body: unknown) => {
+    const req: any = { body };
+    const res: any = { locals: {}, status: vi.fn().mockReturnThis(), json: vi.fn() };
+    const next = vi.fn();
+    validateLenient(schema)(req, res, next);
+    return { req, res, next };
+  };
+
+  it('keeps her biodata when one profile field is unusable', () => {
+    const { req, res, next } = runWith(createProfileSchema, {
+      occupation: 'Trader',
+      marital_status: 'married',
+      religion: null, // not accepted by the schema: used to reject the whole profile
+      ethnicity: 'Edo',
+    });
+    expect(next).toHaveBeenCalled();
+    expect(req.body).toMatchObject({ occupation: 'Trader', marital_status: 'married', ethnicity: 'Edo' });
+    expect(req.body.religion).toBeUndefined();
+    expect(res.locals.droppedFields.map((d: any) => d.path)).toEqual(['religion']);
+  });
+
+  it('keeps gravidity and parity when the LMP date is invalid', () => {
+    const { req, next } = runWith(createPregnancySchema, {
+      lmp_date: 'not a date',
+      gravidity: 3,
+      parity: 2,
+    });
+    expect(next).toHaveBeenCalled();
+    expect(req.body).toMatchObject({ gravidity: 3, parity: 2 });
+    expect(req.body.lmp_date).toBeUndefined();
+  });
+});

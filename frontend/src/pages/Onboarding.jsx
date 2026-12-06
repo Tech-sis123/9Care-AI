@@ -3,6 +3,52 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { saveIntake, submitIntake, getPatientMe, getIntake, flushPendingIntake, saveProfileKeepingOffline, savePregnancyKeepingOffline } from '../lib/api';
 import { getPatientId, isPatientAuthenticated, getPatientData } from '../lib/auth';
 
+// ── Answers kept on the phone ────────────────────────────────────────────────
+// A copy of everything she has typed, so leaving mid-section (back arrow, app closed,
+// phone off) never loses answers that had not reached the server yet.
+const draftKey = (id) => `mc_onboarding_draft_${id}`;
+const readOnboardingDraft = (id) => {
+  try {
+    const raw = id ? localStorage.getItem(draftKey(id)) : null;
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+const writeOnboardingDraft = (id, d) => {
+  try {
+    if (id) localStorage.setItem(draftKey(id), JSON.stringify(d));
+  } catch {
+    /* storage full or blocked */
+  }
+};
+const clearOnboardingDraft = (id) => {
+  try {
+    if (id) localStorage.removeItem(draftKey(id));
+  } catch {
+    /* storage blocked */
+  }
+};
+const isFilled = (v) => !(v === '' || v === null || v === undefined || (Array.isArray(v) && v.length === 0));
+/** Answers on the phone fill in anything the server does not have. */
+const overlayDraft = (current, draft) => {
+  const out = { ...current };
+  for (const [k, v] of Object.entries(draft || {})) {
+    if (k in INIT && isFilled(v)) out[k] = v;
+  }
+  return out;
+};
+
+/** Field names from a server refusal, in plain words. */
+const refusedFieldNames = (problems) => {
+  const names = new Set();
+  for (const p of problems) {
+    for (const d of p.dropped || []) names.add(String(d.path).split('.')[0].replace(/_/g, ' '));
+    for (const i of p.err?.response?.data?.issues || []) names.add(String(i.path).split('.')[0].replace(/_/g, ' '));
+  }
+  return [...names].filter(Boolean);
+};
+
 // ── Colours (sky-blue theme) ─────────────────────────────────────────────────
 const C = {
   primary:       'sky-600',
@@ -898,6 +944,20 @@ const IntakeQuestionnaire = () => {
   // Restore: const canEdit = intakeMeta?.can_edit !== false && !intakeMeta?.is_locked;
   const canEdit = true;
 
+  // Saves run one after another so an older save never lands after a newer one
+  const saveChainRef = useRef(Promise.resolve());
+  const autoSaveRef = useRef(null);
+  const posRef = useRef({ view, secIdx });
+  useEffect(() => {
+    posRef.current = { view, secIdx };
+  }, [view, secIdx]);
+
+  // Keep a copy of her answers on the phone as she types
+  useEffect(() => {
+    if (!hydrated) return;
+    writeOnboardingDraft(getPatientId(), data);
+  }, [data, hydrated]);
+
   useEffect(() => {
     if (!isPatientAuthenticated() || !getPatientId()) {
       navigate('/register?mode=login', { replace: true });
@@ -1092,7 +1152,12 @@ const IntakeQuestionnaire = () => {
           // legacy per-field keys removed — new grouped keys used: systems_symptoms, uro_gynae_symptoms
         };
       });
-    }).finally(() => setHydrated(true));
+    }).finally(() => {
+      // Answers typed on this phone that may not have reached the server yet
+      const draft = readOnboardingDraft(patientId);
+      if (draft) setData(prev => overlayDraft(prev, draft));
+      setHydrated(true);
+    });
   }, [navigate]);
 
   const set = (key, val) => {
@@ -1218,9 +1283,11 @@ const IntakeQuestionnaire = () => {
         }
         setSlideIdx(idx + 1);
         window.scrollTo(0, 0);
+        // Save as she goes, not only at the end of the section
+        void queueSave(secIdx);
       } else {
         // Section complete — save, then open the next section automatically
-        await autoSave(secIdx);
+        await queueSave(secIdx);
         const nextIdx = secIdx + 1;
         if (nextIdx < sections.length) {
           setSecIdx(nextIdx);
@@ -1238,6 +1305,7 @@ const IntakeQuestionnaire = () => {
 
   const goBack = () => {
     if (navLoading) return;
+    void queueSave(secIdx);
     if (slideIdx > 0) {
       setSlideIdx(s => s - 1);
       window.scrollTo(0, 0);
@@ -1258,13 +1326,23 @@ const IntakeQuestionnaire = () => {
 
   const autoSave = async (sIdx) => {
     const patientId = getPatientId();
-    if (!patientId || !canEdit) return;
+    if (!patientId || !canEdit) return { section: null, problems: [] };
     const sId = sections[sIdx]?.id;
-    if (!sId) return;
-    setSaveError('');
+    if (!sId) return { section: null, problems: [] };
+    const problems = [];
+    // Each save reports back instead of failing silently
+    const attempt = async (promise) => {
+      try {
+        const res = await promise;
+        const dropped = res?.data?.dropped_fields;
+        if (Array.isArray(dropped) && dropped.length) problems.push({ server: true, dropped });
+      } catch (err) {
+        problems.push({ server: !!err?.response, err });
+      }
+    };
     try {
       if (sId === 'biodata') {
-        await saveProfileKeepingOffline(patientId, {
+        await attempt(saveProfileKeepingOffline(patientId, {
           name: data.name || undefined,
           occupation: data.occupation || undefined,
           education_level: data.education || undefined,
@@ -1272,7 +1350,7 @@ const IntakeQuestionnaire = () => {
           address: [data.addrHouse, data.addrStreet, data.addrCity, data.addrState].filter(Boolean).join(', ') || undefined,
           religion: data.religion?.toLowerCase() || undefined,
           ethnicity: data.tribe || undefined,
-        }).catch(() => {});
+        }));
         // Past twin/multiple history + current twin flag + denomination + children alive (biodata domain is allowed by API)
         const biodataResponses = [];
         if (data.religion === 'Christian' && data.christianDenom) {
@@ -1306,25 +1384,25 @@ const IntakeQuestionnaire = () => {
           biodataResponses.push({ question_key: 'abortion_count', answer: String(data.abortionCount) });
         }
         if (biodataResponses.length) {
-          await saveIntake(patientId, 'biodata', biodataResponses).catch(() => {});
+          await attempt(saveIntake(patientId, 'biodata', biodataResponses));
         }
         // LMP / G / P are asked in biodata — persist them here so they survive a reload
         // before the index-pregnancy section is completed.
         const lmp = data.lmpKnown
           ? data.lmpDate
           : (data.lmpYear && data.lmpMonth ? `${data.lmpYear}-${String(data.lmpMonth).padStart(2, '0')}-01` : undefined);
-        await savePregnancyKeepingOffline(patientId, {
+        await attempt(savePregnancyKeepingOffline(patientId, {
           lmp_date: lmp ? new Date(lmp).toISOString() : undefined,
           gravidity: data.gravidity === '' || data.gravidity == null || isNaN(Number(data.gravidity)) ? undefined : Number(data.gravidity),
           parity: isPrimigravida(data)
             ? 0
             : (data.parity === '' || data.parity == null || isNaN(Number(data.parity)) ? undefined : Number(data.parity)),
-        }).catch(() => {});
+        }));
       }
       if (sId === 'index') {
         const lmp = data.lmpKnown ? data.lmpDate : (data.lmpYear && data.lmpMonth ? `${data.lmpYear}-${String(data.lmpMonth).padStart(2, '0')}-01` : undefined);
         // Persist "Not sure" so the chip reloads; risk engine treats unknown genotype as missing
-        await savePregnancyKeepingOffline(patientId, {
+        await attempt(savePregnancyKeepingOffline(patientId, {
           lmp_date: lmp ? new Date(lmp).toISOString() : undefined,
           blood_group: data.bloodGroup || undefined,
           genotype: data.genotype || undefined,
@@ -1332,19 +1410,19 @@ const IntakeQuestionnaire = () => {
           parity: isPrimigravida(data)
             ? 0
             : (data.parity === '' || data.parity == null || isNaN(Number(data.parity)) ? undefined : Number(data.parity)),
-        }).catch(() => {});
+        }));
         // Index pregnancy clerking details for doctor view
         const indexResponses = buildDomainResponses('index', data, ensuredChildren, ensuredMiscarriages);
         if (indexResponses.length) {
-          await saveIntake(patientId, 'index', indexResponses).catch(() => {});
+          await attempt(saveIntake(patientId, 'index', indexResponses));
         }
         // Keep twin flag on biodata domain for risk engine compatibility
         {
           const twinAns = serializeTwinPregnancy(data.currentMultiGestation);
           if (twinAns != null) {
-            await saveIntake(patientId, 'biodata', [
+            await attempt(saveIntake(patientId, 'biodata', [
               { question_key: 'is_twin_pregnancy', answer: twinAns },
-            ]).catch(() => {});
+            ]));
           }
         }
       }
@@ -1356,10 +1434,65 @@ const IntakeQuestionnaire = () => {
       };
       if (domainMap[sId]) {
         const responses = buildDomainResponses(sId, data, ensuredChildren, ensuredMiscarriages);
-        if (responses.length) await saveIntake(patientId, domainMap[sId], responses).catch(() => {});
+        if (responses.length) await attempt(saveIntake(patientId, domainMap[sId], responses));
       }
-    } catch (_) {}
+    } catch (err) {
+      problems.push({ server: !!err?.response, err });
+    }
+    return { section: sId, problems };
   };
+
+  // Saves started from outside a render (queue, app hidden) use the latest answers
+  useEffect(() => {
+    autoSaveRef.current = autoSave;
+  });
+
+  /** Tell her when answers did not save, instead of failing silently. */
+  const reportSave = (result) => {
+    if (!result?.section) return result;
+    const label = sections.find(s => s.id === result.section)?.label || 'health profile';
+    const refused = result.problems.filter(p => p.server);
+    if (refused.length) {
+      const names = refusedFieldNames(refused);
+      setSaveError(
+        `Some of your ${label} answers could not be saved${names.length ? ` (${names.join(', ')})` : ''}. ` +
+        'Please check them and try again.'
+      );
+    } else if (result.problems.length) {
+      setSaveError("You're offline. Your answers are kept on your phone and will be sent when you're back online.");
+    } else {
+      setSaveError('');
+    }
+    return result;
+  };
+
+  /** Save a section in the background, after any saves already on their way. */
+  const queueSave = (sIdx) => {
+    const run = saveChainRef.current
+      .then(() => autoSaveRef.current?.(sIdx))
+      .then(reportSave, () => null);
+    saveChainRef.current = run.catch(() => {});
+    return run;
+  };
+
+  // Save the section she is on when she leaves the app or switches away
+  useEffect(() => {
+    const flush = () => {
+      const { view: v, secIdx: i } = posRef.current;
+      if (v === 'section') void queueSave(i);
+    };
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+    // queueSave reads everything through refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSubmit = async () => {
     if (!canEdit) {
@@ -1372,13 +1505,22 @@ const IntakeQuestionnaire = () => {
     if (patientId) {
       try {
         // Save all sections in parallel (was sequential — major latency)
-        await Promise.all(sections.map((_, i) => autoSave(i)));
+        await saveChainRef.current;
+        const results = await Promise.all(sections.map((_, i) => autoSave(i)));
+        // Answers the server refused must be fixed before she is told it is done
+        const refused = results.find(r => r?.problems?.some(p => p.server));
+        if (refused) {
+          reportSave(refused);
+          setLoading(false);
+          return;
+        }
         // Anything still only on the phone must reach the server before submitting
         if (!(await flushPendingIntake(patientId))) {
           throw new Error('offline');
         }
         const { data: res } = await submitIntake(patientId);
         if (res?.meta) setIntakeMeta(res.meta);
+        clearOnboardingDraft(patientId);
         // Never persist risk on the patient device — the confirmation screen is generic.
         localStorage.removeItem('mc_risk_tier');
         localStorage.removeItem('mc_risk_reasons');
@@ -1593,7 +1735,7 @@ const IntakeQuestionnaire = () => {
       <header className="sticky top-0 z-50 bg-white border-b border-primary/10">
         <div className="max-w-[640px] mx-auto px-6 py-4 flex items-center gap-4">
           <button
-            onClick={() => { if (!navLoading) { setView('overview'); window.scrollTo(0, 0); } }}
+            onClick={() => { if (!navLoading) { void queueSave(secIdx); setView('overview'); window.scrollTo(0, 0); } }}
             className="p-2 -ml-2 rounded-full hover:bg-primary/5 transition-colors"
             aria-label="Back to health profile"
           >
@@ -1644,6 +1786,14 @@ const IntakeQuestionnaire = () => {
           setSurgery={setSurgery}
         />
       </main>
+
+      {saveError && (
+        <div className="max-w-[640px] mx-auto w-full px-6 pb-2" role="alert">
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-3 text-red-700 text-sm font-semibold">
+            {saveError}
+          </div>
+        </div>
+      )}
 
       {/* Footer nav */}
       <footer className="sticky bottom-0 bg-white border-t border-primary/10 px-6 py-4">

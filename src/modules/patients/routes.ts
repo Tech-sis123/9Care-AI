@@ -3,6 +3,7 @@ import { patientsController } from './controller';
 import { authenticate } from '../../middleware/auth';
 import { rbac } from '../../middleware/rbac';
 import { validate } from '../../middleware/validate';
+import { validateLenient } from '../../middleware/validateLenient';
 import { createProfileSchema, createPregnancySchema, askQuestionSchema, deliverySchema, whatsappSchema, visitSchema, tutorialSchema } from './schemas';
 
 const router = Router();
@@ -11,7 +12,8 @@ router.post(
   '/profile',
   authenticate,
   rbac('patient'),
-  validate(createProfileSchema),
+  // One bad answer is skipped (and reported back) instead of losing the whole save
+  validateLenient(createProfileSchema),
   patientsController.upsertProfile
 );
 
@@ -19,7 +21,8 @@ router.post(
   '/pregnancy',
   authenticate,
   rbac('patient'),
-  validate(createPregnancySchema),
+  // One bad answer is skipped (and reported back) instead of losing the whole save
+  validateLenient(createPregnancySchema),
   patientsController.createPregnancy
 );
 
