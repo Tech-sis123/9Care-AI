@@ -121,6 +121,34 @@ const bookingHasAnyValue = (b) => {
   });
 };
 
+// Plain names for fields the server may reject, so the doctor knows what to fix
+const FIELD_LABELS = {
+  booking_weight: 'booking weight',
+  booking_height: 'booking height',
+  booking_bp_systolic: 'BP (top number)',
+  booking_bp_diastolic: 'BP (bottom number)',
+  booking_ga_weeks: 'GA at booking',
+  booking_date: 'booking date',
+  uss_ega_weeks: 'scan GA',
+  uss_date: 'scan date',
+  lmp_date: 'LMP date',
+  pcv: 'PCV',
+  vitals_log: 'vitals',
+  scans_log: 'scans',
+  drugs_vaccines: 'drugs and vaccines',
+  examination: 'examination',
+  extra_labs: 'extra labs',
+};
+
+const describeFieldIssues = (issues) =>
+  issues
+    .map((i) => {
+      const key = String(i.path || '').split('.')[0];
+      const label = FIELD_LABELS[key] || key.replace(/_/g, ' ');
+      return i.message ? `${label} (${i.message})` : label;
+    })
+    .join(', ');
+
 const numOrNull = (v) => {
   if (v === '' || v == null) return null;
   const n = Number(v);
@@ -558,7 +586,8 @@ const PatientDetailPanel = () => {
         const payload = buildReviewPayload(snap);
         Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k]);
         // The loaded patient: tapped from a list (passedPatient) or opened from a link (?id=)
-        await updateDoctorPregnancy(activePatient.id, payload);
+        const saveRes = await updateDoctorPregnancy(activePatient.id, payload);
+        const dropped = saveRes?.data?.dropped_fields || [];
         if (manual && appointment_id && String(snap.consult?.important_remarks || '').trim()) {
           try {
             await saveVisitNotes(appointment_id, snap.consult.important_remarks, { complete: false });
@@ -572,15 +601,26 @@ const PatientDetailPanel = () => {
           writeConsultationDraft(patientKey, snap, { synced: true });
           syncedRef.current = snap;
         }
-        setSaveMsg(manual ? 'Review saved' : 'Saved');
+        setSaveMsg(
+          dropped.length
+            ? `Saved, except: ${describeFieldIssues(dropped)}. Please check and re-enter.`
+            : manual
+              ? 'Review saved'
+              : 'Saved'
+        );
         if (reload) {
           skipNextPersist.current = true;
           await reloadPatient();
         }
         return true;
       } catch (e) {
+        const issues = e?.response?.data?.issues;
         setSaveMsg(
-          e?.response?.data?.error || e?.message || 'Draft saved locally — will sync when online'
+          Array.isArray(issues) && issues.length
+            ? `Not saved: ${describeFieldIssues(issues)}`
+            : e?.response
+              ? e.response.data?.message || e.response.data?.error || 'Save failed. Please try again.'
+              : 'Draft saved locally — will sync when online'
         );
         return false;
       } finally {
@@ -1113,7 +1153,7 @@ const PatientDetailPanel = () => {
         {saveMsg && (
           <p
             className={`font-label-sm text-xs text-center ${
-              saveMsg.includes('saved') || saveMsg.includes('Saved')
+              /saved/i.test(saveMsg) && !/not saved|except/i.test(saveMsg)
                 ? 'text-primary'
                 : 'text-secondary'
             }`}

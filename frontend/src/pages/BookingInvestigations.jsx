@@ -116,9 +116,7 @@ const BookingInvestigations = ({
   };
 
   const statusIsError =
-    saveMsg &&
-    !/saved/i.test(saveMsg) &&
-    !/^Saved$/i.test(saveMsg);
+    saveMsg && (/not saved|except/i.test(saveMsg) || !/saved/i.test(saveMsg));
   const statusIsOffline = saveMsg && /locally|offline|sync when/i.test(saveMsg);
 
   return (
