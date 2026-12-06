@@ -294,10 +294,10 @@ function buildSlides(sectionId, data) {
         options: ['Pentecostal', 'Catholic', "Jehovah's Witness", 'Other'] },
       { id: 'tribe',         question: 'What is your tribe / ethnicity?',            field: 'tribe',         type: 'text',    required: false, placeholder: 'e.g. Edo, Yoruba, Igbo' },
       { id: 'lmpKnown',     question: 'Do you know the exact date your last period started?', field: 'lmpKnown', type: 'yes_no', required: true },
-      { id: 'lmpDate',      question: 'When did your last period start? (LMP)',      field: 'lmpDate',       type: 'date',    required: false,
+      { id: 'lmpDate',      question: 'When did your last period start? (LMP)',      field: 'lmpDate',       type: 'date',    required: true,
         condition: d => d.lmpKnown === true,
         hint: 'This helps us calculate your due date and gestational age.' },
-      { id: 'lmpMonthYear', question: 'Which month and year did your last period start?', field: null,      type: 'month_year', required: false,
+      { id: 'lmpMonthYear', question: 'Which month and year did your last period start?', field: null,      type: 'month_year', required: true,
         condition: d => d.lmpKnown === false,
         hint: 'Approximate is fine — just pick the month and year.' },
       { id: 'gravidity',     question: 'How many times have you been pregnant in your life? (including abortions,miscarriages and your current pregnancy)',
@@ -306,9 +306,9 @@ function buildSlides(sectionId, data) {
         field: 'parity',        type: 'number',  required: true,  placeholder: 'e.g. 2', min: 0, max: 20,
         condition: d => !isPrimigravida(d),
         riskCheck: v => { const p = parseInt(v); if (p > 5) return 'Grand multiparity — more than 5 deliveries. Flagged as high risk.'; return null; } },
-      { id: 'miscarriage', question: 'Have you ever had a miscarriage?', field: 'miscarriage', type: 'yes_no', required: false,
+      { id: 'miscarriage', question: 'Have you ever had a miscarriage?', field: 'miscarriage', type: 'yes_no', required: true,
         condition: d => !isPrimigravida(d) },
-      { id: 'miscarriageCount', question: 'How many miscarriages have you had?', field: 'miscarriageCount', type: 'number', required: false,
+      { id: 'miscarriageCount', question: 'How many miscarriages have you had?', field: 'miscarriageCount', type: 'number', required: true,
         condition: d => d.miscarriage === true,
         placeholder: 'e.g. 1', min: 1, max: 20 },
       { id: 'abortion', question: 'Have you ever had a Termination of pregnancy (abortion)?', field: 'abortion', type: 'yes_no', required: false,
@@ -330,7 +330,7 @@ function buildSlides(sectionId, data) {
     case 'index': return [
       { id: 'conception',     question: 'How was this pregnancy achieved?',              field: 'conception',     type: 'chips',   required: false,
         options: [{ value: 'spontaneous', label: 'Spontaneous (natural)' }, { value: 'assisted', label: 'Assisted (IVF / IUI)' }] },
-      { id: 'currentMultiGestation', question: 'Is this pregnancy a twin or multiple pregnancy?', field: 'currentMultiGestation', type: 'yes_no', required: false,
+      { id: 'currentMultiGestation', question: 'Is this pregnancy a twin or multiple pregnancy?', field: 'currentMultiGestation', type: 'yes_no', required: true,
         unsureLabel: 'Not sure',
         hint: 'This is about the pregnancy you are carrying now.' },
       { id: 'pregTestDone',   question: 'Did you do a pregnancy test to confirm this pregnancy?', field: 'pregTestDone', type: 'yes_no', required: false },
@@ -341,9 +341,9 @@ function buildSlides(sectionId, data) {
       { id: 'scanDate',       question: 'When was the scan done?',                       field: 'scanDate',       type: 'date',    required: false,
         condition: d => d.scanDone === true,
         hint: 'Approximate date is fine.' },
-      { id: 'bloodGroup',     question: 'What is your blood group?',                    field: 'bloodGroup',     type: 'chips',   required: false,
+      { id: 'bloodGroup',     question: 'What is your blood group?',                    field: 'bloodGroup',     type: 'chips',   required: true,
         options: ['A+', 'A−', 'B+', 'B−', 'AB+', 'AB−', 'O+', 'O−', 'Not sure'] },
-      { id: 'genotype',       question: 'What is your genotype?',                       field: 'genotype',       type: 'chips',   required: false,
+      { id: 'genotype',       question: 'What is your genotype?',                       field: 'genotype',       type: 'chips',   required: true,
         options: ['AA', 'AS', 'SS', 'AC', 'Not sure'],
         riskCheck: v => v === 'SS' ? 'Sickle cell disease — requires close monitoring.' : null },
     ];
@@ -406,28 +406,28 @@ function buildSlides(sectionId, data) {
       }));
 
       return [
-        { id: 'conditions',    question: 'Do you have or have you ever had any of these conditions?', field: 'conditions', type: 'multi', required: false,
+        { id: 'conditions',    question: 'Do you have or have you ever had any of these conditions?', field: 'conditions', type: 'multi', required: true,
           options: [...MEDICAL_CONDITIONS.map((c) => c.label), 'None of these'] },
-        { id: 'surgeries',     question: 'Have you had any past surgeries?',               field: 'surgeries',      type: 'yes_no',  required: false },
-        { id: 'surgeryCount',  question: 'How many surgeries have you had in the past?',   field: 'surgeryCount',   type: 'number',  required: false, condition: d => d.surgeries === true, placeholder: 'e.g. 1', min: 1, max: 20 },
+        { id: 'surgeries',     question: 'Have you had any past surgeries?',               field: 'surgeries',      type: 'yes_no',  required: true },
+        { id: 'surgeryCount',  question: 'How many surgeries have you had in the past?',   field: 'surgeryCount',   type: 'number',  required: true, condition: d => d.surgeries === true, placeholder: 'e.g. 1', min: 1, max: 20 },
         ...surgeryFields,
         { id: 'pregMeds',      question: 'Which pregnancy medications are you taking?',    field: 'pregMeds',       type: 'text',    required: false, placeholder: 'e.g. Folic acid, Iron, Calcium…' },
         { id: 'routineMedsCheck', question: 'Are you routinely taking any drugs aside your pregnancy medications?', field: 'routineMedsCheck', type: 'yes_no', required: false, hint: 'including medications for blood pressure and diabetes' },
         { id: 'currentMeds',   question: 'Other routine medications',                      field: 'currentMeds',    type: 'text',    required: false, condition: d => d.routineMedsCheck === true, placeholder: 'e.g. Labetalol…' },
-        { id: 'drugAllergy',   question: 'Do you have any drug allergies?',                field: 'drugAllergy',    type: 'yes_no',  required: false },
-        { id: 'allergyDetails',question: 'What are you allergic to?',                      field: 'allergyDetails', type: 'text',    required: false, condition: d => d.drugAllergy === true, placeholder: 'e.g. Penicillin, Sulpha drugs…' },
+        { id: 'drugAllergy',   question: 'Do you have any drug allergies?',                field: 'drugAllergy',    type: 'yes_no',  required: true },
+        { id: 'allergyDetails',question: 'What are you allergic to?',                      field: 'allergyDetails', type: 'text',    required: true, condition: d => d.drugAllergy === true, placeholder: 'e.g. Penicillin, Sulpha drugs…' },
       ];
     }
 
     case 'systems': return [
-      { id: 'systemsSymptoms', question: 'Do you have any of these symptoms?', field: 'systemsSymptoms', type: 'multi', required: false,
+      { id: 'systemsSymptoms', question: 'Do you have any of these symptoms?', field: 'systemsSymptoms', type: 'multi', required: true,
         options: [
           'Headaches', 'Seizures / convulsions', 'Dizziness', 'Fainting episodes',
           'Chest pain', 'Cough', 'Palpitations', 'Difficulty breathing', 'Other', 'None of these'
         ]
       },
       { id: 'systemsOther', question: 'Please describe any other symptoms you have', field: 'systemsOther', type: 'text', placeholder: 'Type your other symptoms…', condition: d => (d.systemsSymptoms || []).includes('Other') },
-      { id: 'uroGynae', question: 'Are you experiencing any of these?', field: 'uroGynaeSymptoms', type: 'multi', required: false,
+      { id: 'uroGynae', question: 'Are you experiencing any of these?', field: 'uroGynaeSymptoms', type: 'multi', required: true,
         options: ['Frequent urination', 'Pain on urination', 'Urinating blood', 'Unusual vaginal discharge', 'Constipation (hard stool)', 'Frequent stooling', 'Other', 'None of these']
       },
       { id: 'uroGynaeOther', question: 'Please describe any other symptoms you are experiencing', field: 'uroGynaeOther', type: 'text', placeholder: 'Type your other symptoms…', condition: d => (d.uroGynaeSymptoms || []).includes('Other') },
@@ -491,6 +491,19 @@ function isSlideAnswered(slide, data) {
   if (slide.field) return isFilledValue(data[slide.field]);
   return false;
 }
+
+/**
+ * Answered well enough to move on. For a past birth the doctor needs at least how she
+ * delivered and how the baby is now; the year and weight can be left if she does not know.
+ */
+function isRequiredAnswered(slide, data) {
+  if (slide?.type === 'child_card') {
+    const child = (data.children || [])[slide.childIdx];
+    return isFilledValue(child?.deliveryMode) && isFilledValue(child?.stateNow);
+  }
+  return isSlideAnswered(slide, data);
+}
+const mustAnswer = (slide) => !!slide && (slide.required || slide.type === 'child_card');
 
 // ── Completion check ──────────────────────────────────────────────────────────
 function sectionComplete(sectionId, data) {
@@ -929,6 +942,11 @@ const IntakeQuestionnaire = () => {
   /** @type {[{ can_edit?: boolean, is_locked?: boolean, days_remaining?: number|null, status?: string, first_submitted_at?: string|null }|null, Function]} */
   const [intakeMeta, setIntakeMeta] = useState(null);
   const [saveError, setSaveError] = useState('');
+  // Warning for an unanswered required question, tied to that question so it goes away when she moves on
+  const [answerWarning, setAnswerWarning] = useState(null);
+  const answerError =
+    answerWarning && answerWarning.at === `${secIdx}:${slideIdx}` && view === 'section' ? answerWarning.text : '';
+  const setAnswerError = (text) => setAnswerWarning(text ? { at: `${secIdx}:${slideIdx}`, text } : null);
 
   // TEMPORARILY DISABLED: 7-day edit lock — patients can edit whenever.
   // Answers kept on the phone while offline are sent as soon as the connection is back
@@ -946,6 +964,10 @@ const IntakeQuestionnaire = () => {
 
   // Saves run one after another so an older save never lands after a newer one
   const saveChainRef = useRef(Promise.resolve());
+  // Last value of each field that reached the server, so unchanged answers are not re-sent
+  const lastSentRef = useRef({});
+  // Sections with a save already waiting: a second one would only repeat it
+  const waitingRef = useRef(new Set());
   const autoSaveRef = useRef(null);
   const posRef = useRef({ view, secIdx });
   useEffect(() => {
@@ -1270,24 +1292,31 @@ const IntakeQuestionnaire = () => {
       // Recompute slides so newly added surgery/child cards are included after count is entered
       const list = getSlides(sections[secIdx]?.id);
       const idx = Math.min(slideIdx, Math.max(0, list.length - 1));
+      // Answers the doctor and the risk check depend on cannot be skipped
+      const currentSlide = list[idx];
+      const filledData = { ...data, children: ensuredChildren, surgeryDetails: ensuredSurgeries, miscarriages: ensuredMiscarriages };
+      if (canEdit && mustAnswer(currentSlide) && !isRequiredAnswered(currentSlide, filledData)) {
+        setAnswerError(
+          currentSlide.type === 'child_card'
+            ? 'Please choose how this baby was delivered and how the baby is now.'
+            : currentSlide.unsureLabel || (currentSlide.options || []).includes('Not sure')
+              ? 'Please answer this question to continue. If you do not know, choose "Not sure".'
+              : (currentSlide.options || []).includes('None of these')
+                ? 'Please answer this question to continue. If none apply, choose "None of these".'
+                : 'Please answer this question to continue.'
+        );
+        return;
+      }
+      setAnswerError('');
       if (list.length > 0 && idx < list.length - 1) {
-        // Persist conditions as soon as the patient leaves that slide so "None of these"
-        // is not lost if they don't finish the rest of Medical History in this session.
-        const current = list[idx];
-        if (current?.field === 'conditions' && (data.conditions || []).length > 0 && canEdit) {
-          const patientId = getPatientId();
-          const payload = buildMedicalConditionResponses(data.conditions);
-          if (patientId && payload.length) {
-            await saveIntake(patientId, 'medical', payload).catch(() => {});
-          }
-        }
         setSlideIdx(idx + 1);
         window.scrollTo(0, 0);
         // Save as she goes, not only at the end of the section
         void queueSave(secIdx);
       } else {
-        // Section complete — save, then open the next section automatically
-        await queueSave(secIdx);
+        // Section complete: save in the background and open the next section straight away.
+        // Her answers are already on the phone, and Submit waits for every save to finish.
+        void queueSave(secIdx);
         const nextIdx = secIdx + 1;
         if (nextIdx < sections.length) {
           setSecIdx(nextIdx);
@@ -1331,18 +1360,41 @@ const IntakeQuestionnaire = () => {
     if (!sId) return { section: null, problems: [] };
     const problems = [];
     // Each save reports back instead of failing silently
-    const attempt = async (promise) => {
+    const attempt = async (promise, onSaved) => {
       try {
         const res = await promise;
+        onSaved?.();
         const dropped = res?.data?.dropped_fields;
         if (Array.isArray(dropped) && dropped.length) problems.push({ server: true, dropped });
       } catch (err) {
         problems.push({ server: !!err?.response, err });
       }
     };
+    // Only send answers that changed since they last reached the server: on a slow
+    // network, each Next sends a few bytes instead of the whole section again
+    const tasks = [];
+    const sentFor = (key) => (lastSentRef.current[key] ||= {});
+    const sendRecord = (kind, save, fields) => {
+      const sent = sentFor(kind);
+      const changed = Object.fromEntries(
+        Object.entries(fields).filter(([k, v]) => v !== undefined && JSON.stringify(v) !== sent[k])
+      );
+      if (!Object.keys(changed).length) return;
+      tasks.push(attempt(save(patientId, changed), () => {
+        for (const [k, v] of Object.entries(changed)) sent[k] = JSON.stringify(v);
+      }));
+    };
+    const sendIntake = (domain, responses) => {
+      const sent = sentFor(`intake:${domain}`);
+      const changed = responses.filter(r => JSON.stringify(r.answer) !== sent[r.question_key]);
+      if (!changed.length) return;
+      tasks.push(attempt(saveIntake(patientId, domain, changed), () => {
+        for (const r of changed) sent[r.question_key] = JSON.stringify(r.answer);
+      }));
+    };
     try {
       if (sId === 'biodata') {
-        await attempt(saveProfileKeepingOffline(patientId, {
+        sendRecord('profile', saveProfileKeepingOffline, {
           name: data.name || undefined,
           occupation: data.occupation || undefined,
           education_level: data.education || undefined,
@@ -1350,7 +1402,7 @@ const IntakeQuestionnaire = () => {
           address: [data.addrHouse, data.addrStreet, data.addrCity, data.addrState].filter(Boolean).join(', ') || undefined,
           religion: data.religion?.toLowerCase() || undefined,
           ethnicity: data.tribe || undefined,
-        }));
+        });
         // Past twin/multiple history + current twin flag + denomination + children alive (biodata domain is allowed by API)
         const biodataResponses = [];
         if (data.religion === 'Christian' && data.christianDenom) {
@@ -1384,25 +1436,25 @@ const IntakeQuestionnaire = () => {
           biodataResponses.push({ question_key: 'abortion_count', answer: String(data.abortionCount) });
         }
         if (biodataResponses.length) {
-          await attempt(saveIntake(patientId, 'biodata', biodataResponses));
+          sendIntake('biodata', biodataResponses);
         }
         // LMP / G / P are asked in biodata — persist them here so they survive a reload
         // before the index-pregnancy section is completed.
         const lmp = data.lmpKnown
           ? data.lmpDate
           : (data.lmpYear && data.lmpMonth ? `${data.lmpYear}-${String(data.lmpMonth).padStart(2, '0')}-01` : undefined);
-        await attempt(savePregnancyKeepingOffline(patientId, {
+        sendRecord('pregnancy', savePregnancyKeepingOffline, {
           lmp_date: lmp ? new Date(lmp).toISOString() : undefined,
           gravidity: data.gravidity === '' || data.gravidity == null || isNaN(Number(data.gravidity)) ? undefined : Number(data.gravidity),
           parity: isPrimigravida(data)
             ? 0
             : (data.parity === '' || data.parity == null || isNaN(Number(data.parity)) ? undefined : Number(data.parity)),
-        }));
+        });
       }
       if (sId === 'index') {
         const lmp = data.lmpKnown ? data.lmpDate : (data.lmpYear && data.lmpMonth ? `${data.lmpYear}-${String(data.lmpMonth).padStart(2, '0')}-01` : undefined);
         // Persist "Not sure" so the chip reloads; risk engine treats unknown genotype as missing
-        await attempt(savePregnancyKeepingOffline(patientId, {
+        sendRecord('pregnancy', savePregnancyKeepingOffline, {
           lmp_date: lmp ? new Date(lmp).toISOString() : undefined,
           blood_group: data.bloodGroup || undefined,
           genotype: data.genotype || undefined,
@@ -1410,19 +1462,19 @@ const IntakeQuestionnaire = () => {
           parity: isPrimigravida(data)
             ? 0
             : (data.parity === '' || data.parity == null || isNaN(Number(data.parity)) ? undefined : Number(data.parity)),
-        }));
+        });
         // Index pregnancy clerking details for doctor view
         const indexResponses = buildDomainResponses('index', data, ensuredChildren, ensuredMiscarriages);
         if (indexResponses.length) {
-          await attempt(saveIntake(patientId, 'index', indexResponses));
+          sendIntake('index', indexResponses);
         }
         // Keep twin flag on biodata domain for risk engine compatibility
         {
           const twinAns = serializeTwinPregnancy(data.currentMultiGestation);
           if (twinAns != null) {
-            await attempt(saveIntake(patientId, 'biodata', [
+            sendIntake('biodata', [
               { question_key: 'is_twin_pregnancy', answer: twinAns },
-            ]));
+            ]);
           }
         }
       }
@@ -1434,8 +1486,10 @@ const IntakeQuestionnaire = () => {
       };
       if (domainMap[sId]) {
         const responses = buildDomainResponses(sId, data, ensuredChildren, ensuredMiscarriages);
-        if (responses.length) await attempt(saveIntake(patientId, domainMap[sId], responses));
+        if (responses.length) sendIntake(domainMap[sId], responses);
       }
+      // Profile, pregnancy and answers go to the server at the same time, not one after another
+      await Promise.all(tasks);
     } catch (err) {
       problems.push({ server: !!err?.response, err });
     }
@@ -1468,8 +1522,14 @@ const IntakeQuestionnaire = () => {
 
   /** Save a section in the background, after any saves already on their way. */
   const queueSave = (sIdx) => {
+    // A save for this section is already waiting; when it runs it reads her latest answers
+    if (waitingRef.current.has(sIdx)) return saveChainRef.current;
+    waitingRef.current.add(sIdx);
     const run = saveChainRef.current
-      .then(() => autoSaveRef.current?.(sIdx))
+      .then(() => {
+        waitingRef.current.delete(sIdx);
+        return autoSaveRef.current?.(sIdx);
+      })
       .then(reportSave, () => null);
     saveChainRef.current = run.catch(() => {});
     return run;
@@ -1497,6 +1557,10 @@ const IntakeQuestionnaire = () => {
   const handleSubmit = async () => {
     if (!canEdit) {
       setSaveError('This questionnaire is locked. The 7-day edit window has ended.');
+      return;
+    }
+    if (firstGap) {
+      goToGap();
       return;
     }
     setLoading(true);
@@ -1544,6 +1608,22 @@ const IntakeQuestionnaire = () => {
 
   const dataForComplete = { ...data, children: ensuredChildren, surgeryDetails: ensuredSurgeries, miscarriages: ensuredMiscarriages };
   const allDone = sections.every(s => sectionComplete(s.id, dataForComplete));
+  // First required question she has not answered yet, if any
+  const firstGap = (() => {
+    for (let i = 0; i < sections.length; i += 1) {
+      const slides = getSlides(sections[i].id);
+      const j = slides.findIndex(sl => mustAnswer(sl) && !isRequiredAnswered(sl, dataForComplete));
+      if (j >= 0) return { secIdx: i, slideIdx: j, label: sections[i].label };
+    }
+    return null;
+  })();
+  const goToGap = () => {
+    if (!firstGap) return;
+    setSecIdx(firstGap.secIdx);
+    setSlideIdx(firstGap.slideIdx);
+    setView('section');
+    window.scrollTo(0, 0);
+  };
 
   // MUST stay above any early return — otherwise overview→section crashes (hooks order)
   useEffect(() => {
@@ -1689,11 +1769,25 @@ const IntakeQuestionnaire = () => {
               </button>
             ) : (
               <div className="text-center">
-                <p className="text-slate-400 text-sm mb-3">Complete all sections to submit</p>
-                <button onClick={handleSubmit}
-                  className="w-full py-4 bg-primary/20 text-primary font-bold rounded-2xl transition-all hover:bg-primary/30">
-                  Submit anyway (partial)
-                </button>
+                {firstGap ? (
+                  <>
+                    <p className="text-slate-500 text-sm mb-3">
+                      Some required questions in {firstGap.label} are not answered yet
+                    </p>
+                    <button onClick={goToGap}
+                      className="w-full py-4 bg-primary text-white font-bold rounded-2xl transition-all active:scale-95">
+                      Answer required questions
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-slate-400 text-sm mb-3">Some optional questions are not answered</p>
+                    <button onClick={handleSubmit}
+                      className="w-full py-4 bg-primary/20 text-primary font-bold rounded-2xl transition-all hover:bg-primary/30">
+                      Submit anyway
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -1756,7 +1850,11 @@ const IntakeQuestionnaire = () => {
       <main className="flex-1 flex flex-col px-6 py-10 max-w-[640px] mx-auto w-full">
         {slide?.question && (
           <div className="mb-8">
-            <h2 className="text-2xl font-bold text-slate-800 leading-snug">{slide.question}</h2>
+            <h2 className="text-2xl font-bold text-slate-800 leading-snug">
+              {slide.question}
+              {mustAnswer(slide) && <span className="text-red-500" aria-label="required"> *</span>}
+            </h2>
+            {mustAnswer(slide) && <p className="text-xs font-semibold text-red-500 mt-1">Required</p>}
             {slide.hint && <p className="text-slate-400 text-sm mt-2">{slide.hint}</p>}
           </div>
         )}
@@ -1787,6 +1885,13 @@ const IntakeQuestionnaire = () => {
         />
       </main>
 
+      {answerError && (
+        <div className="max-w-[640px] mx-auto w-full px-6 pb-2" role="status">
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3 text-amber-800 text-sm font-semibold">
+            {answerError}
+          </div>
+        </div>
+      )}
       {saveError && (
         <div className="max-w-[640px] mx-auto w-full px-6 pb-2" role="alert">
           <div className="bg-red-50 border border-red-200 rounded-2xl p-3 text-red-700 text-sm font-semibold">
