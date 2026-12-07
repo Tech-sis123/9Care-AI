@@ -55,18 +55,24 @@ const vapidSubject = () => {
   return /^https:\/\//.test(site) ? site : 'https://www.9careai.com';
 };
 
-/** Saves this browser for whoever is signed in on it now (a shared phone moves to the new person). */
+/**
+ * Saves this browser for the signed-in person. A browser can serve one patient and one doctor at
+ * once (a doctor testing both sides on her phone); a new patient signing in on a shared phone
+ * replaces the previous patient, and the same for doctors.
+ */
 export async function saveSubscription(owner: PushOwner, sub: BrowserSubscription, userAgent?: string) {
-  const who = 'patient_id' in owner ? { patient_id: owner.patient_id, doctor_id: null } : { doctor_id: owner.doctor_id, patient_id: null };
   await prisma.pushSubscription.upsert({
     where: { endpoint: sub.endpoint },
-    create: { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, user_agent: userAgent?.slice(0, 300), ...who },
-    update: { p256dh: sub.keys.p256dh, auth: sub.keys.auth, user_agent: userAgent?.slice(0, 300), ...who },
+    create: { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, user_agent: userAgent?.slice(0, 300), ...owner },
+    update: { p256dh: sub.keys.p256dh, auth: sub.keys.auth, user_agent: userAgent?.slice(0, 300), ...owner },
   });
 }
 
-/** Stops notifications to this browser for this person (on sign-out or "turn off"). */
+/** Stops notifications to this browser for this person (on sign-out); the other role on it keeps them. */
 export async function removeSubscription(owner: PushOwner, endpoint: string) {
+  const [field, other] = 'patient_id' in owner ? (['patient_id', 'doctor_id'] as const) : (['doctor_id', 'patient_id'] as const);
+  // Still used by the other role here: only unlink this person
+  await prisma.pushSubscription.updateMany({ where: { endpoint, ...owner, NOT: { [other]: null } }, data: { [field]: null } });
   await prisma.pushSubscription.deleteMany({ where: { endpoint, ...owner } });
 }
 

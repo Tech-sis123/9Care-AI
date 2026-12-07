@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { enablePush, pushPromptSnoozed, pushState, snoozePushPrompt } from '../lib/push';
 
-const IOS_STEPS = 'On iPhone, add 9Care to your Home Screen first: tap the Share button, then "Add to Home Screen", and open 9Care from there.';
+/** Why "Turn on" failed: the server (answered with an error) or the connection (no answer) */
+const turnOnError = (err) =>
+  err?.response
+    ? 'Notifications are not available yet. Please try again later. Messages still come by SMS.'
+    : 'Could not turn on notifications. Check your connection and try again.';
+
+const IOS_STEPS ='On iPhone, add 9Care to your Home Screen first: tap the Share button, then "Add to Home Screen", and open 9Care from there.';
 
 /**
  * "Get a notification when …" card, shown where it makes sense (her chats, the doctors' chat list).
@@ -30,8 +36,8 @@ export default function NotificationPrompt({ who, api, title, text, className = 
       const next = await enablePush(api);
       setState(next);
       if (next === 'off') setError('Notifications were not turned on. You can try again any time.');
-    } catch {
-      setError('Could not turn on notifications. Check your connection and try again.');
+    } catch (err) {
+      setError(turnOnError(err));
     } finally {
       setBusy(false);
     }
@@ -69,6 +75,7 @@ export default function NotificationPrompt({ who, api, title, text, className = 
 export function NotificationSetting({ api, label = 'Message notifications' }) {
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   useEffect(() => {
     pushState().then(setState);
   }, []);
@@ -84,10 +91,11 @@ export function NotificationSetting({ api, label = 'Message notifications' }) {
 
   const turnOn = async () => {
     setBusy(true);
+    setError('');
     try {
       setState(await enablePush(api));
-    } catch {
-      /* stays off */
+    } catch (err) {
+      setError(turnOnError(err));
     } finally {
       setBusy(false);
     }
@@ -99,6 +107,7 @@ export function NotificationSetting({ api, label = 'Message notifications' }) {
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-on-surface">{label}</p>
         <p className="text-xs text-on-surface-variant">{status}</p>
+        {error && <p className="text-xs text-error mt-1">{error}</p>}
       </div>
       {state === 'off' && (
         <button type="button" onClick={turnOn} disabled={busy} className="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-semibold disabled:opacity-60 shrink-0">

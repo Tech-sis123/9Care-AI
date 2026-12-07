@@ -15,9 +15,13 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     (async () => {
-      // Already looking at this chat: the page shows the new message itself
+      // Already looking at this chat on the same side (her chat page, or the doctor's chat view):
+      // the page shows the new message itself. A doctor testing as a patient on the same phone
+      // still gets the doctor's notification.
+      const page = new URL(url, self.location.origin).pathname;
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      if (chatId && windows.some((w) => w.visibilityState === 'visible' && w.url.includes(chatId))) return;
+      const open = (w) => w.visibilityState === 'visible' && new URL(w.url).pathname === page && w.url.includes(chatId);
+      if (chatId && windows.some(open)) return;
       await self.registration.showNotification(data.title || '9Care AI', {
         body: data.body || 'You have a new message.',
         icon: '/icons/icon-192.png',

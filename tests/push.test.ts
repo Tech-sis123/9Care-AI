@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({ subs: [] as any[], settings: new Map<string, string>(), seq: 0, broken: false }));
 const matches = (row: any, where: any = {}) =>
   Object.entries(where).every(([k, v]: [string, any]) => {
+    if (k === 'NOT') return !matches(row, v);
     if (v && typeof v === 'object') {
       if ('in' in v) return v.in.includes(row[k]);
       if ('not' in v) return row[k] !== v.not;
@@ -24,7 +25,7 @@ vi.mock('../src/config/prisma', () => ({
       upsert: vi.fn(async ({ where, create, update }: any) => {
         const row = db.subs.find((s) => s.endpoint === where.endpoint);
         if (row) return Object.assign(row, update);
-        const n = { id: `s${++db.seq}`, ...create };
+        const n = { id: `s${++db.seq}`, patient_id: null, doctor_id: null, ...create }; // columns default to NULL
         db.subs.push(n);
         return n;
       }),
@@ -41,6 +42,11 @@ vi.mock('../src/config/prisma', () => ({
         db.subs = db.subs.filter((s) => s.id !== where.id);
       }),
       update: vi.fn(async ({ where, data }: any) => Object.assign(db.subs.find((s) => s.id === where.id), data)),
+      updateMany: vi.fn(async ({ where, data }: any) => {
+        const rows = db.subs.filter((s) => matches(s, where));
+        rows.forEach((r) => Object.assign(r, data));
+        return { count: rows.length };
+      }),
     },
   },
 }));
@@ -102,6 +108,20 @@ describe('who gets a notification', () => {
     expect(db.subs).toHaveLength(1);
     expect(await pushToPatient('p1', PUSH_TEXT.patientReply('c1'))).toBe(0);
     expect(await pushToPatient('p2', PUSH_TEXT.patientReply('c2'))).toBe(1);
+  });
+
+  it('one phone can get both a patient’s and a doctor’s notifications (a doctor testing both sides)', async () => {
+    await saveSubscription({ doctor_id: 'dA' }, sub('her-phone'));
+    await saveSubscription({ patient_id: 'p1' }, sub('her-phone')); // signed in as a test patient too
+    expect(await pushToDoctors(PUSH_TEXT.doctorNewChat('c1'))).toBe(1);
+    expect(await pushToPatient('p1', PUSH_TEXT.patientReply('c1'))).toBe(1);
+    // Signing out of the patient side keeps the doctor's notifications
+    await removeSubscription({ patient_id: 'p1' }, sub('her-phone').endpoint);
+    expect(await pushToPatient('p1', PUSH_TEXT.patientReply('c1'))).toBe(0);
+    expect(await pushToDoctors(PUSH_TEXT.doctorNewChat('c2'))).toBe(1);
+    // Then the doctor signs out too: the phone is forgotten
+    await removeSubscription({ doctor_id: 'dA' }, sub('her-phone').endpoint);
+    expect(db.subs).toHaveLength(0);
   });
 
   it('signing out stops that phone, and only for that person', async () => {
