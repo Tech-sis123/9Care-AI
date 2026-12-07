@@ -3,9 +3,12 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 // The AI functions skip the call when no key is set; fetch is mocked, so any value works
 vi.hoisted(() => {
   process.env.GROQ_API_KEY ||= 'test-key';
+  process.env.ANTHROPIC_API_KEY ||= 'test-key';
+  // The tests below written for Groq keep using a Groq model; the Claude tests pass their model
+  process.env.AI_MODEL ||= 'openai/gpt-oss-120b';
 });
 
-import { groqChat, aiService, looksLikePidgin } from '../src/services/ai';
+import { groqChat, aiChat, aiService, looksLikePidgin } from '../src/services/ai';
 import {
   EvalCase,
   EvalResult,
@@ -160,5 +163,67 @@ describe('Groq calls', () => {
     const prompt = JSON.parse(fetchMock.mock.calls[0][1]!.body as string).messages[1].content as string;
     expect(prompt).toMatch(/WHO guideline excerpts picked for this question/);
     expect(prompt).toMatch(/\[1\] WHO .*, p\. \d+/);
+  });
+});
+
+describe('Claude calls', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const claudeResponse = (content: unknown[], stop_reason = 'end_turn') =>
+    ({ ok: true, status: 200, headers: new Headers(), json: async () => ({ content, stop_reason }) }) as any;
+
+  it('sends a Messages API request without temperature, with system prompts cached and room to think', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(claudeResponse([{ type: 'thinking', thinking: '' }, { type: 'text', text: '  Drink plenty of water.  ' }]));
+    const text = await aiChat(
+      [
+        { role: 'system', content: 'Rules' },
+        { role: 'system', content: 'Her details' },
+        { role: 'assistant', content: 'Earlier greeting' },
+        { role: 'user', content: 'Hi' },
+        { role: 'user', content: 'Can I drink water?' },
+      ],
+      { model: 'claude-haiku-5-5', temperature: 0.5, maxTokens: 450 }
+    );
+    expect(text).toBe('Drink plenty of water.');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('https://api.anthropic.com/v1/messages');
+    expect((init!.headers as Record<string, string>)['x-api-key']).toBe('test-key');
+    expect((init!.headers as Record<string, string>)['anthropic-version']).toBe('2023-06-01');
+    const body = JSON.parse(init!.body as string);
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 1474, output_config: { effort: 'low' } });
+    expect(body.system).toEqual([
+      { type: 'text', text: 'Rules', cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: 'Her details' },
+    ]);
+    // Starts with her message, same-role turns merged, ends with her message (no prefill)
+    expect(body.messages).toEqual([{ role: 'user', content: 'Hi\n\nCan I drink water?' }]);
+  });
+
+  it('retries when Claude is overloaded (529)', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: false, status: 529, headers: new Headers({ 'retry-after': '0' }), text: async () => 'overloaded' } as any)
+      .mockResolvedValueOnce(claudeResponse([{ type: 'text', text: 'ok' }]));
+    expect(await aiChat([{ role: 'user', content: 'hi' }], { model: 'claude-haiku-5-5', temperature: 0, maxTokens: 10, retries: 1 })).toBe('ok');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('treats a refusal as an error so the caller shows its fallback', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(claudeResponse([], 'refusal'));
+    await expect(aiChat([{ role: 'user', content: 'hi' }], { model: 'claude-haiku-5-5', temperature: 0, maxTokens: 10 })).rejects.toThrow(/refusal/);
+  });
+
+  it('strips code fences from JSON replies', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(claudeResponse([{ type: 'text', text: '```json\n{"pass": true}\n```' }]));
+    const text = await aiChat([{ role: 'user', content: 'mark it' }], { model: 'claude-haiku-5-5', temperature: 0, maxTokens: 100, json: true });
+    expect(JSON.parse(text)).toEqual({ pass: true });
+  });
+
+  it('still sends other models to the OpenAI-style API', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse('hi'));
+    await aiChat([{ role: 'user', content: 'hi' }], { model: 'openai/gpt-oss-120b', temperature: 0, maxTokens: 10 });
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/chat\/completions$/);
   });
 });

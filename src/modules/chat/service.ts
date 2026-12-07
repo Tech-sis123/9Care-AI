@@ -5,7 +5,7 @@ import { isSmsPhone, splitRiskReasons } from '../../utils/contact';
 import { termiiService } from '../../services/termii';
 import { whatsappService } from '../../services/whatsapp';
 import { brevoService } from '../../services/brevo';
-import { groqChat } from '../../services/ai';
+import { aiChat } from '../../services/ai';
 import { PUSH_TEXT, pushToDoctors } from '../../services/push';
 import { calculateEGAWeeks } from '../../services/ega-calculator';
 import { humanizeSymptom } from '../../services/summary-generator';
@@ -308,7 +308,7 @@ const factsText = (facts: SummaryFact[]) => facts.map((f) => `- ${f.label}: ${f.
 export async function writeSummary(facts: SummaryFact[]): Promise<string> {
   if (!facts.length) return 'No health profile recorded yet.';
   try {
-    const text = await groqChat(
+    const text = await aiChat(
       [
         {
           role: 'system',

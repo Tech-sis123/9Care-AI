@@ -8,7 +8,7 @@
 
 ## 1. What the AI does today
 
-All three AI features in 9Care use the same model, **Llama 3.1 8B Instruct**, served through Groq:
+All three AI features in 9Care use the same model, set by `AI_MODEL`. The default is **Claude Haiku 5.5** (`claude-haiku-5-5`) through Anthropic's API; setting `AI_MODEL` to a non-Claude model (for example `openai/gpt-oss-120b`) switches back to Groq:
 
 1. **Weekly lesson:** writes a personalised pregnancy lesson in English and Pidgin.
 2. **Patient assistant:** answers patients' questions using their pregnancy details.

@@ -22,8 +22,13 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   LOG_LEVEL: z.string().default('info'),
   GROQ_API_KEY: z.string().default(''),
-  /// Model for all AI features. Groq retires models over time (llama-3.1-8b-instant is gone), so it's a setting.
-  AI_MODEL: z.string().default('openai/gpt-oss-120b'),
+  /// Model for all AI features. A model starting with "claude" uses Anthropic's API with ANTHROPIC_API_KEY;
+  /// any other model uses the OpenAI-style API below (e.g. openai/gpt-oss-120b on Groq).
+  AI_MODEL: z.string().default('claude-haiku-5-5'),
+  ANTHROPIC_API_KEY: z.string().default(''),
+  ANTHROPIC_BASE_URL: z.string().default('https://api.anthropic.com'),
+  /// How much Claude thinks before answering: low keeps replies fast and cheap for live chat.
+  AI_EFFORT: z.enum(['low', 'medium', 'high']).default('low'),
   /// Any provider with an OpenAI-style chat API (Groq, OpenAI, Together, OpenRouter, Gemini's OpenAI endpoint...).
   /// Leave both empty to keep using Groq with GROQ_API_KEY.
   AI_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),

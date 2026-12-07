@@ -70,7 +70,7 @@ vi.mock('../src/services/termii', () => ({ termiiService: { sendSMS: vi.fn(async
 vi.mock('../src/services/whatsapp', () => ({
   whatsappService: { sendMessage: vi.fn(async (p: any) => { if (!sent.waReady) return { message_id: null }; sent.wa.push(p); return { message_id: 'w' }; }) },
 }));
-vi.mock('../src/services/ai', () => ({ groqChat: vi.fn(async () => 'Summary.') }));
+vi.mock('../src/services/ai', () => ({ aiChat: vi.fn(async () => 'Summary.'), groqChat: vi.fn(async () => 'Summary.') }));
 const emails = vi.hoisted(() => [] as { to: string; subject: string }[]);
 // Notifications on phones and computers (web push), recorded
 const pushed = vi.hoisted(() => [] as { to: string; body: string; url: string }[]);
