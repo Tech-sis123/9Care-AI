@@ -25,12 +25,13 @@ export interface ChatMessage {
 }
 
 interface ChatOptions {
+  /** Used by OpenAI-style models only; Claude Haiku 5.5 takes no temperature */
   temperature: number;
   /** Tokens for the visible answer; reasoning models get extra room for their hidden thinking */
   maxTokens: number;
   model?: string;
   json?: boolean;
-  /** Retries after a rate limit (429), waiting as long as Groq asks (up to maxWaitSeconds each time) */
+  /** Retries after a rate limit (429) or overload (529), waiting as long as the provider asks (up to maxWaitSeconds each time) */
   retries?: number;
   maxWaitSeconds?: number;
 }
@@ -42,33 +43,29 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const aiKey = () => env.AI_API_KEY || env.GROQ_API_KEY;
 const onGroq = () => /api\.groq\.com/.test(env.AI_BASE_URL);
+/** Claude models go to Anthropic's API; everything else to the OpenAI-style API (Groq by default). */
+export const isClaudeModel = (model: string) => /^claude/i.test(model);
 
-/** True when an AI provider key is set */
-export const aiConfigured = () => !!aiKey() && aiKey() !== 'your_groq_api_key_here';
+/** True when the key for the configured model's provider is set */
+export const aiConfigured = () =>
+  isClaudeModel(env.AI_MODEL)
+    ? !!env.ANTHROPIC_API_KEY
+    : !!aiKey() && aiKey() !== 'your_groq_api_key_here';
 const REQUEST_TIMEOUT_MS = 60000;
+// Room for Claude's thinking, which counts toward max_tokens, on top of the visible answer
+const THINKING_HEADROOM_TOKENS = 1024;
 
-/** One chat completion from Groq; returns the answer text ('' if none). Throws on API errors. */
-export async function groqChat(messages: ChatMessage[], opts: ChatOptions): Promise<string> {
-  const model = opts.model || env.AI_MODEL;
-  const body: Record<string, unknown> = { model, messages, temperature: opts.temperature, max_tokens: opts.maxTokens };
-  // Reasoning models think before answering; keep it short and out of the reply.
-  // include_reasoning / reasoning_format are Groq's own options; other providers reject them.
-  if (/gpt-oss/i.test(model)) {
-    Object.assign(body, { reasoning_effort: 'low', max_tokens: opts.maxTokens + 1024 }, onGroq() ? { include_reasoning: false } : {});
-  } else if (/qwen3/i.test(model) && onGroq()) {
-    Object.assign(body, { reasoning_format: 'hidden', max_tokens: opts.maxTokens + 1024 });
-  }
-  if (opts.json) body.response_format = { type: 'json_object' };
-
+/** Sends the request, retrying after rate limits (429) and overload (529) as long as the provider asks. */
+async function postWithRetry(url: string, headers: Record<string, string>, body: unknown, opts: ChatOptions): Promise<any> {
   for (let attempt = 0; ; attempt++) {
-    const response = await fetch(`${env.AI_BASE_URL.replace(/\/+$/, '')}/chat/completions`, {
+    const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${aiKey()}` },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
       // A stalled connection would otherwise leave the patient waiting forever
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    if (response.status === 429 && attempt < (opts.retries ?? 0)) {
+    if ((response.status === 429 || response.status === 529) && attempt < (opts.retries ?? 0)) {
       const header = response.headers.get('retry-after');
       const wait = header !== null && header.trim() !== '' && !Number.isNaN(Number(header)) ? Number(header) : 10;
       // A long wait means a daily limit, not a short spike: fail now rather than retry for nothing
@@ -80,10 +77,95 @@ export async function groqChat(messages: ChatMessage[], opts: ChatOptions): Prom
     if (!response.ok) {
       throw new Error(`AI API responded with status ${response.status}: ${(await response.text()).slice(0, 200)}`);
     }
-    const data = (await response.json()) as any;
-    return String(data.choices?.[0]?.message?.content || '').trim();
+    return response.json();
   }
 }
+
+/**
+ * Claude (Anthropic Messages API).
+ * - System messages go in the top-level `system`; the first one (the standing rules) is cached,
+ *   so a long fixed prompt is only paid for in full once every few minutes.
+ * - No temperature: Claude Haiku 5.5 takes no sampling settings, so tone and length are set in the prompts.
+ * - Thinking is on by default and counts toward max_tokens, so the limit gets extra room for it.
+ */
+async function claudeChat(messages: ChatMessage[], opts: ChatOptions, model: string): Promise<string> {
+  const systemTexts = messages.filter((m) => m.role === 'system').map((m) => m.content);
+  if (opts.json) systemTexts.push('Reply with one JSON object only: no code fences, no text before or after it.');
+  const system = systemTexts.map((text, i) => ({
+    type: 'text',
+    text,
+    ...(i === 0 ? { cache_control: { type: 'ephemeral' } } : {}),
+  }));
+
+  // Claude needs turns that alternate, start with her message and end with her message
+  const turns: { role: 'user' | 'assistant'; content: string }[] = [];
+  for (const m of messages) {
+    if (m.role === 'system') continue;
+    const last = turns[turns.length - 1];
+    if (last && last.role === m.role) last.content += `\n\n${m.content}`;
+    else turns.push({ role: m.role, content: m.content });
+  }
+  while (turns.length && turns[0].role !== 'user') turns.shift();
+  while (turns.length && turns[turns.length - 1].role !== 'user') turns.pop();
+  if (!turns.length) return '';
+
+  const data = await postWithRetry(
+    `${env.ANTHROPIC_BASE_URL.replace(/\/+$/, '')}/v1/messages`,
+    { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    {
+      model,
+      max_tokens: opts.maxTokens + THINKING_HEADROOM_TOKENS,
+      ...(system.length ? { system } : {}),
+      messages: turns,
+      output_config: { effort: env.AI_EFFORT },
+    },
+    opts
+  );
+
+  if (data?.stop_reason === 'refusal') {
+    // Safety filters declined it; callers show their own fallback message
+    throw new Error('AI declined to answer (stop_reason: refusal)');
+  }
+  const text = (Array.isArray(data?.content) ? data.content : [])
+    .filter((b: any) => b?.type === 'text')
+    .map((b: any) => String(b.text || ''))
+    .join('')
+    .trim();
+  if (!text && data?.stop_reason === 'max_tokens') {
+    logger.warn({ model, maxTokens: opts.maxTokens }, 'AI used its whole token limit thinking and wrote no answer');
+  }
+  return opts.json ? text.replace(/^```(?:json)?\s*|\s*```$/g, '') : text;
+}
+
+/** OpenAI-style chat completions (Groq, OpenAI, OpenRouter, ...). */
+async function openAiStyleChat(messages: ChatMessage[], opts: ChatOptions, model: string): Promise<string> {
+  const body: Record<string, unknown> = { model, messages, temperature: opts.temperature, max_tokens: opts.maxTokens };
+  // Reasoning models think before answering; keep it short and out of the reply.
+  // include_reasoning / reasoning_format are Groq's own options; other providers reject them.
+  if (/gpt-oss/i.test(model)) {
+    Object.assign(body, { reasoning_effort: 'low', max_tokens: opts.maxTokens + 1024 }, onGroq() ? { include_reasoning: false } : {});
+  } else if (/qwen3/i.test(model) && onGroq()) {
+    Object.assign(body, { reasoning_format: 'hidden', max_tokens: opts.maxTokens + 1024 });
+  }
+  if (opts.json) body.response_format = { type: 'json_object' };
+
+  const data = await postWithRetry(
+    `${env.AI_BASE_URL.replace(/\/+$/, '')}/chat/completions`,
+    { Authorization: `Bearer ${aiKey()}` },
+    body,
+    opts
+  );
+  return String(data.choices?.[0]?.message?.content || '').trim();
+}
+
+/** One AI reply for these messages ('' if none). Throws on API errors so callers can show their fallback. */
+export async function aiChat(messages: ChatMessage[], opts: ChatOptions): Promise<string> {
+  const model = opts.model || env.AI_MODEL;
+  return isClaudeModel(model) ? claudeChat(messages, opts, model) : openAiStyleChat(messages, opts, model);
+}
+
+/** Older name, kept so existing callers and scripts keep working */
+export const groqChat = aiChat;
 
 // Common Nigerian Pidgin words and phrases. Models often answer near-English Pidgin
 // ("How much water I suppose drink?") in English, so the prompt says it plainly when these appear.
@@ -216,7 +298,7 @@ interface GenerateLessonParams {
 export const aiService = {
   /**
    * Generates a dynamic, highly-personalized clinical antenatal lesson using OpenAI.
-   * Gracefully returns null if OpenAI key is missing or API errors.
+   * Gracefully returns null if no AI key is set or the API fails.
    */
   async generatePersonalizedLesson(params: GenerateLessonParams): Promise<{ summary: string; transcript: string } | null> {
     const { patientName, age, weekNumber, doctorRole, languagePreference } = params;
@@ -242,7 +324,7 @@ Finally, on a new line, recommend a real, educational YouTube search link about 
 Address her directly by name ("${patientName}") and mention her current pregnancy week. Use common warm Nigerian pregnancy phrases.
 Keep the total output under 250 words. Format with standard paragraphs.`;
 
-      const text = await groqChat(
+      const text = await aiChat(
         [
           { role: 'system', content: 'You are a warm, professional, compassionate clinical antenatal advisor at UBTH, Nigeria.' },
           { role: 'user', content: prompt },
@@ -293,7 +375,7 @@ Keep the total output under 250 words. Format with standard paragraphs.`;
         ? [{ role: 'system', content: 'Her next message is in Nigerian Pidgin. Write your whole reply in natural Nigerian Pidgin, not English.' }]
         : [];
 
-      const text = await groqChat(
+      const text = await aiChat(
         [...system, ...recentTurns(opts.history), ...reminder, { role: 'user', content: question }],
         { temperature: 0.5, maxTokens: 450, ...LIVE_RETRY, ...(opts.retries != null ? { retries: opts.retries, maxWaitSeconds: 60 } : {}) }
       );
@@ -342,7 +424,7 @@ ${guidancePromptText(excerpts)}\n`;
       prompt += `\nDoctor's Question: "${question}"\n
 Provide an exceptionally insightful, comprehensive, and highly accurate medical analysis. Break down complex pathophysiology, outline evidence-based differential diagnoses, and provide actionable, step-by-step clinical management recommendations tailored precisely to this patient's risk profile. Always cite relevant clinical guidelines (e.g., ACOG, WHO) and highlight any potential red flags or edge cases the doctor should be aware of. Structure your response with clear headings and bullet points.`;
 
-      const text = await groqChat(
+      const text = await aiChat(
         [
           { role: 'system', content: 'You are an advanced medical AI assistant designed to help healthcare providers.' },
           { role: 'user', content: prompt },
