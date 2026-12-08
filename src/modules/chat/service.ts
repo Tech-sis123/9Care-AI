@@ -6,6 +6,7 @@ import { termiiService } from '../../services/termii';
 import { whatsappService } from '../../services/whatsapp';
 import { brevoService } from '../../services/brevo';
 import { aiChat } from '../../services/ai';
+import { toPlainText } from '../../utils/plainText';
 import { PUSH_TEXT, pushToDoctors } from '../../services/push';
 import { calculateEGAWeeks } from '../../services/ega-calculator';
 import { humanizeSymptom } from '../../services/summary-generator';
@@ -321,7 +322,7 @@ export async function writeSummary(facts: SummaryFact[]): Promise<string> {
       ],
       { temperature: 0.1, maxTokens: 220, retries: 1, maxWaitSeconds: 10 }
     );
-    if (text) return text;
+    if (text) return toPlainText(text);
   } catch (err) {
     logger.warn({ err }, 'Chat summary: AI unavailable, using the facts list');
   }

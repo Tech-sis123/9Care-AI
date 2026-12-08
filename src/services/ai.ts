@@ -6,6 +6,7 @@ import { examplesFor, examplesPromptText, guidanceFor, guidancePromptText } from
 import { deliverySummary } from '../utils/delivery';
 import { symptomHistoryText } from './summary-generator';
 import { calculateEGAWeeks } from './ega-calculator';
+import { toPlainText } from '../utils/plainText';
 
 /** Tells the model she has already delivered, so it answers about postpartum care, not pregnancy weeks. */
 function deliveryContext(pregnancy: any): string {
@@ -295,6 +296,19 @@ interface GenerateLessonParams {
   languagePreference?: string | null;
 }
 
+/**
+ * The doctor assistant's standing rules. Written for clinicians: full technical depth,
+ * but laid out for a chat window that shows plain text (Markdown symbols would show as-is).
+ */
+export const DOCTOR_RULES = `You are 9Care AI, a clinical decision-support assistant for obstetricians, residents and midwives at the UBTH antenatal clinic, Nigeria. Your readers are clinicians: use precise medical terminology, give specific values (drug names, doses, routes, frequencies, BP thresholds, lab cut-offs, gestational-age limits), name the guideline behind each recommendation, and say plainly where the evidence is weak or where your answer goes beyond the guidance provided. Be complete rather than brief.
+
+Format. Your answer is shown in a plain-text chat window that does NOT render Markdown, so:
+- Never use #, *, **, _, backticks, tables or horizontal rules. They appear as stray symbols.
+- Put each section title on its own line, followed by a colon, for example "Assessment:", "Differential diagnosis:", "Investigations:", "Management:", "Red flags:", "References:".
+- Use "- " for bullet points and "1." "2." for ordered steps. Indent sub-points with two spaces.
+- Leave one blank line between sections.
+- Cite sources in square brackets, e.g. [WHO ANC 2016, p. 45] or [1].`;
+
 export const aiService = {
   /**
    * Generates a dynamic, highly-personalized clinical antenatal lesson using OpenAI.
@@ -379,7 +393,7 @@ Keep the total output under 250 words. Format with standard paragraphs.`;
         [...system, ...recentTurns(opts.history), ...reminder, { role: 'user', content: question }],
         { temperature: 0.5, maxTokens: 450, ...LIVE_RETRY, ...(opts.retries != null ? { retries: opts.retries, maxWaitSeconds: 60 } : {}) }
       );
-      return text || "I'm sorry, I couldn't generate a response.";
+      return toPlainText(text) || "I'm sorry, I couldn't generate a response.";
     } catch (err) {
       logger.error({ err }, 'Failed to answer patient question');
       return "I encountered an error trying to answer your question. Please try again later.";
@@ -422,16 +436,17 @@ ${guidancePromptText(excerpts)}\n`;
       }
 
       prompt += `\nDoctor's Question: "${question}"\n
-Provide an exceptionally insightful, comprehensive, and highly accurate medical analysis. Break down complex pathophysiology, outline evidence-based differential diagnoses, and provide actionable, step-by-step clinical management recommendations tailored precisely to this patient's risk profile. Always cite relevant clinical guidelines (e.g., ACOG, WHO) and highlight any potential red flags or edge cases the doctor should be aware of. Structure your response with clear headings and bullet points.`;
+Provide an exceptionally insightful, comprehensive, and highly accurate medical analysis. Break down complex pathophysiology, outline evidence-based differential diagnoses, and provide actionable, step-by-step clinical management recommendations tailored precisely to this patient's risk profile. Always cite relevant clinical guidelines (e.g., ACOG, WHO) and highlight any potential red flags or edge cases the doctor should be aware of.`;
 
       const text = await aiChat(
         [
-          { role: 'system', content: 'You are an advanced medical AI assistant designed to help healthcare providers.' },
+          { role: 'system', content: DOCTOR_RULES },
           { role: 'user', content: prompt },
         ],
-        { temperature: 0.3, maxTokens: 1500, ...LIVE_RETRY }
+        { temperature: 0.3, maxTokens: 2500, ...LIVE_RETRY }
       );
-      return text || "I'm sorry, I couldn't generate a response.";
+      // Safety net: the doctor's chat window shows raw text, so no # or * may reach it
+      return toPlainText(text) || "I'm sorry, I couldn't generate a response.";
     } catch (err) {
       logger.error({ err }, 'Failed to answer doctor question');
       return "I encountered an error trying to answer your question. Please try again later.";
