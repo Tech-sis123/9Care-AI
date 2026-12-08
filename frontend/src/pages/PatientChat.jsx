@@ -288,6 +288,7 @@ const Conversation = ({ id }) => {
         <NotificationPrompt
           who="patient"
           api={patientApi}
+          keyMoment
           className="mb-4"
           title="Get a notification when the doctor replies"
           text="We will let you know on this phone as soon as a doctor answers, even when 9Care is closed."

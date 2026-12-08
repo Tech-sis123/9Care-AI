@@ -6,6 +6,8 @@ const db = vi.hoisted(() => ({
   doctors: [] as any[],
   conversations: new Map<string, any>(),
   messages: [] as any[],
+  // Devices where a push notification was delivered: { patient_id, last_success_at }
+  pushSubs: [] as any[],
   seq: 0,
 }));
 
@@ -56,6 +58,7 @@ vi.mock('../src/config/prisma', () => {
     chatConversation: conv,
     chatMessage: { create: vi.fn(async ({ data }: any) => { const m = { id: `m${++db.seq}`, ...data }; db.messages.push(m); return m; }) },
     patient: { findUnique: vi.fn(async ({ where }: any) => db.patients.get(where.id) ?? null) },
+    pushSubscription: { count: vi.fn(async ({ where }: any) => db.pushSubs.filter((s) => matches(s, where)).length) },
     doctor: {
       findMany: vi.fn(async () => db.doctors),
       findUnique: vi.fn(async ({ where }: any) => db.doctors.find((d) => d.id === where.id) ?? null),
@@ -86,7 +89,7 @@ vi.mock('../src/services/brevo', () => ({ brevoService: { sendEmail: vi.fn(async
 
 import { chatController } from '../src/modules/chat/controller';
 import { messageSchema } from '../src/modules/chat/routes';
-import { broadcastRecipients, processChatNotifications, PATIENT_REPLY_TEXT, REMINDER_MINUTES } from '../src/modules/chat/service';
+import { broadcastRecipients, processChatNotifications, PATIENT_REPLY_TEXT, PUSH_GRACE_MINUTES, REMINDER_MINUTES } from '../src/modules/chat/service';
 
 const mockRes = () => {
   const res: any = {};
@@ -110,6 +113,7 @@ beforeEach(() => {
   db.patients.clear();
   db.conversations.clear();
   db.messages.length = 0;
+  db.pushSubs.length = 0;
   sent.sms.length = 0;
   sent.wa.length = 0;
   sent.waReady = false;
@@ -187,6 +191,40 @@ describe('chat with a doctor', () => {
     expect(db.conversations.get(id).patient_notified_at).toBeNull();
     await call(chatController.replyAsDoctor, drA, { id }, { body: 'Reply 3' });
     expect(sent.sms).toHaveLength(2);
+  });
+
+  it('does not pay for SMS while a push that reached her phone is still within the grace period', async () => {
+    const { json } = await call(chatController.start, patient, {}, { body: 'Hello' });
+    const id = json.conversation.id;
+    sent.sms.length = 0;
+    db.patients.get('p1').last_seen_at = minutesAgo(10); // she is away
+    // The doctor replies 30 minutes ago and the push reached her phone
+    const replyAt = minutesAgo(30);
+    await call(chatController.replyAsDoctor, drA, { id }, { body: 'Reply' });
+    db.conversations.get(id).last_doctor_message_at = replyAt;
+    db.conversations.get(id).patient_notified_at = null;
+    sent.sms.length = 0;
+    db.pushSubs.push({ patient_id: 'p1', last_success_at: minutesAgo(29) });
+    await processChatNotifications();
+    expect(sent.sms).toHaveLength(0);
+    // Still unread after the grace period: now the SMS goes
+    db.conversations.get(id).patient_read_at = minutesAgo(PUSH_GRACE_MINUTES + 30); // last read before the reply
+    db.conversations.get(id).last_doctor_message_at = minutesAgo(PUSH_GRACE_MINUTES + 1);
+    db.pushSubs[0].last_success_at = minutesAgo(PUSH_GRACE_MINUTES);
+    await processChatNotifications();
+    expect(sent.sms).toHaveLength(1);
+  });
+
+  it('sends the SMS as before when no push reached her', async () => {
+    const { json } = await call(chatController.start, patient, {}, { body: 'Hello' });
+    const id = json.conversation.id;
+    db.patients.get('p1').last_seen_at = minutesAgo(10);
+    sent.sms.length = 0;
+    // A device that last got a push before this reply does not count
+    db.pushSubs.push({ patient_id: 'p1', last_success_at: minutesAgo(60) });
+    await call(chatController.replyAsDoctor, drA, { id }, { body: 'Reply' });
+    await processChatNotifications();
+    expect(sent.sms).toHaveLength(1);
   });
 
   it('tells only her doctor about a follow-up, once until they read it', async () => {

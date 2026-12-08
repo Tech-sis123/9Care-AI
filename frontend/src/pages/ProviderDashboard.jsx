@@ -1985,7 +1985,7 @@ const SettingsView = ({ onEditProfile, onSignOut, doctor }) => {
         </div>
         <div className="divide-y divide-amber-50">
           <div className="px-6">
-            <NotificationSetting api={doctorApi} label="Patient message notifications on this device" />
+            <NotificationSetting api={doctorApi} who="doctor" label="Patient message notifications on this device" />
           </div>
           {[
             { label: 'SMS Alerts',      sub: 'High-risk patient notifications', value: notifSMS,      set: setNotifSMS },

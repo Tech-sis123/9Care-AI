@@ -1,5 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import NotificationPrompt from '../components/NotificationPrompt';
+import { patientApi } from '../lib/api';
 
 const HEADER_BG = '#1B5E3B';
 const HERO_BG = '#D4E6D8';
@@ -50,6 +52,16 @@ const RiskAssessmentResult = () => {
             Up next is to book your first antenatal clinic visit and have your booking investigations done.
           </p>
         </section>
+
+        {/* Right after she finishes her health profile: a good moment to ask once */}
+        <NotificationPrompt
+          who="patient"
+          api={patientApi}
+          keyMoment
+          className="mt-6"
+          title="Get a notification when a doctor replies to you"
+          text="We will let you know on this phone as soon as a doctor answers your messages, even when 9Care is closed. You can turn this off any time in your profile."
+        />
       </main>
 
       <div className="fixed bottom-0 left-0 right-0 z-40 bg-background/90 backdrop-blur-lg border-t border-outline-variant/20">

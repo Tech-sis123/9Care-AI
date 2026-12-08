@@ -246,9 +246,12 @@ export const chatController = {
         }),
       ]);
       // A notification on her devices straight away (her phone hides it if she has this chat open).
-      // SMS only if she isn't on the app now; otherwise the minute job sends it if she leaves without reading.
-      void pushToPatient(c.patient_id, PUSH_TEXT.patientReply(id));
-      void notifyPatientOfReply(id, now).catch((err) => logger.warn({ err }, 'Patient reply alert failed'));
+      // Then WhatsApp/SMS only if the push did not reach her and she isn't on the app; if the push did reach
+      // her, the minute job sends the paid fallback only if the reply is still unread after PUSH_GRACE_MINUTES.
+      void pushToPatient(c.patient_id, PUSH_TEXT.patientReply(id))
+        .catch(() => 0)
+        .then(() => notifyPatientOfReply(id, now))
+        .catch((err) => logger.warn({ err }, 'Patient reply alert failed'));
       res.status(201).json({ message: messageView(message) });
     } catch (err) {
       next(err);

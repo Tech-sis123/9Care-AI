@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { enablePush, pushPromptSnoozed, pushState, snoozePushPrompt } from '../lib/push';
+import { disablePush, enablePush, pushPromptSnoozed, pushState, pushTurnedOff, snoozePushPrompt } from '../lib/push';
 
 /** Why "Turn on" failed: the server (answered with an error) or the connection (no answer) */
 const turnOnError = (err) =>
@@ -13,19 +13,25 @@ const IOS_STEPS ='On iPhone, add 9Care to your Home Screen first: tap the Share 
  * "Get a notification when …" card, shown where it makes sense (her chats, the doctors' chat list).
  * Hidden when notifications are already on, not possible on this device, blocked, or snoozed.
  * who: 'patient' | 'doctor'; api: patientApi | doctorApi
+ * keyMoment: she is waiting for something (e.g. a doctor's reply), so the week-long "Not now" does not
+ *   hide it here; "Not now" only hides it until she leaves. Never shown if she turned notifications off.
  */
-export default function NotificationPrompt({ who, api, title, text, className = '' }) {
+export default function NotificationPrompt({ who, api, title, text, className = '', keyMoment = false }) {
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let live = true;
-    pushState().then((s) => live && setState(pushPromptSnoozed(who) && s !== 'on' ? 'snoozed' : s));
+    pushState().then((s) => {
+      if (!live) return;
+      if (s !== 'on' && pushTurnedOff(who)) setState('snoozed');
+      else setState(!keyMoment && pushPromptSnoozed(who) && s !== 'on' ? 'snoozed' : s);
+    });
     return () => {
       live = false;
     };
-  }, [who]);
+  }, [who, keyMoment]);
 
   if (!state || ['on', 'unsupported', 'denied', 'snoozed'].includes(state)) return null;
 
@@ -33,7 +39,7 @@ export default function NotificationPrompt({ who, api, title, text, className = 
     setBusy(true);
     setError('');
     try {
-      const next = await enablePush(api);
+      const next = await enablePush(api, who);
       setState(next);
       if (next === 'off') setError('Notifications were not turned on. You can try again any time.');
     } catch (err) {
@@ -43,7 +49,7 @@ export default function NotificationPrompt({ who, api, title, text, className = 
     }
   };
   const later = () => {
-    snoozePushPrompt(who);
+    if (!keyMoment) snoozePushPrompt(who);
     setState('snoozed');
   };
 
@@ -71,8 +77,8 @@ export default function NotificationPrompt({ who, api, title, text, className = 
   );
 }
 
-/** A settings row (profile pages): shows whether notifications are on and lets her turn them on. */
-export function NotificationSetting({ api, label = 'Message notifications' }) {
+/** A settings row (profile pages): shows whether notifications are on and lets her turn them on or off. */
+export function NotificationSetting({ api, who = 'patient', label = 'Message notifications' }) {
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -93,9 +99,18 @@ export function NotificationSetting({ api, label = 'Message notifications' }) {
     setBusy(true);
     setError('');
     try {
-      setState(await enablePush(api));
+      setState(await enablePush(api, who));
     } catch (err) {
       setError(turnOnError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const turnOff = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      setState(await disablePush(api, who));
     } finally {
       setBusy(false);
     }
@@ -112,6 +127,11 @@ export function NotificationSetting({ api, label = 'Message notifications' }) {
       {state === 'off' && (
         <button type="button" onClick={turnOn} disabled={busy} className="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-semibold disabled:opacity-60 shrink-0">
           {busy ? '…' : 'Turn on'}
+        </button>
+      )}
+      {state === 'on' && (
+        <button type="button" onClick={turnOff} disabled={busy} className="px-3 py-1.5 rounded-lg border border-primary/30 text-primary text-xs font-semibold disabled:opacity-60 shrink-0">
+          {busy ? '…' : 'Turn off'}
         </button>
       )}
     </div>

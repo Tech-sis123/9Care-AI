@@ -5,6 +5,7 @@
  *   enablePush(api)             asks the browser, then tells the server; returns the new state
  *   syncPushSubscription(api)   on app start: re-links an existing subscription to whoever is signed in
  *   disablePushOnSignOut(api)   before signing out, so a shared phone stops getting her messages
+ *   disablePush(api, who)       her "Turn off" choice: this device stops, and the app stops asking
  *
  * `api` is patientApi or doctorApi (the server works out who it is from the sign-in).
  */
@@ -42,8 +43,27 @@ const keyBytes = (base64) => {
   return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
 };
 
+// She chose "Turn off" in her profile: the app stops asking until she turns it back on
+const optOutKey = (who) => `mc_push_off_${who}`;
+export const pushTurnedOff = (who) => {
+  try {
+    return localStorage.getItem(optOutKey(who)) === '1';
+  } catch {
+    return false;
+  }
+};
+const rememberTurnedOff = (who, off) => {
+  try {
+    if (off) localStorage.setItem(optOutKey(who), '1');
+    else localStorage.removeItem(optOutKey(who));
+  } catch {
+    /* fine */
+  }
+};
+
 /** Asks for permission (must run from a tap) and links this device to the signed-in person. */
-export async function enablePush(api) {
+export async function enablePush(api, who) {
+  if (who) rememberTurnedOff(who, false);
   if (!pushSupported()) return pushState();
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off';
@@ -77,6 +97,17 @@ export async function disablePushOnSignOut(api) {
   } catch {
     /* signing out anyway */
   }
+}
+
+/** Her "Turn off": unsubscribes this device and tells the server to forget it. */
+export async function disablePush(api, who) {
+  rememberTurnedOff(who, true);
+  const sub = await currentSubscription();
+  if (sub) {
+    await api.delete('/push/subscription', { data: { endpoint: sub.endpoint } }).catch(() => {});
+    await sub.unsubscribe().catch(() => {});
+  }
+  return 'off';
 }
 
 // "Not now" on the prompt: ask again after a week

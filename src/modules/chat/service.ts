@@ -17,6 +17,8 @@ import { deliverySummary } from '../../utils/delivery';
 export const AWAY_MINUTES = 3;
 /** Doctors get one reminder when nobody has picked a message up after this long. */
 export const REMINDER_MINUTES = 30;
+/// When a push notification reached her phone, wait this long for her to read the reply before paying for WhatsApp/SMS
+export const PUSH_GRACE_MINUTES = 120;
 /** New conversations a patient can start per hour (each one alerts every doctor). */
 export const NEW_CHATS_PER_HOUR = 5;
 
@@ -173,6 +175,18 @@ export async function notifyAssignedDoctor(conversation: { id: string; doctor_id
 }
 
 /** A doctor replied while she is away: one message until she reads it. */
+/** True while a push for this reply was delivered to one of her devices and the grace period has not run out. */
+async function pushReachedHer(conversationId: string, replyAt: Date | null, now: Date): Promise<boolean> {
+  if (!replyAt) return false;
+  if (now.getTime() - replyAt.getTime() >= PUSH_GRACE_MINUTES * 60 * 1000) return false;
+  const conversation = await prisma.chatConversation.findUnique({ where: { id: conversationId }, select: { patient_id: true } });
+  if (!conversation) return false;
+  const delivered = await prisma.pushSubscription.count({
+    where: { patient_id: conversation.patient_id, last_success_at: { gte: replyAt } },
+  });
+  return delivered > 0;
+}
+
 export async function notifyPatientOfReply(conversationId: string, now = new Date()) {
   const conversation = await prisma.chatConversation.findUnique({
     where: { id: conversationId },
@@ -186,6 +200,9 @@ export async function notifyPatientOfReply(conversationId: string, now = new Dat
   });
   if (!conversation || conversation.patient_notified_at || !hasUnreadReply(conversation)) return false;
   if (!isAway(conversation.patient.last_seen_at, now)) return false; // she'll see it live
+  // A push already reached her phone for this reply: give her time to read it before paying for SMS.
+  // The minute job checks again, and sends the fallback once the grace period is over and it is still unread.
+  if (await pushReachedHer(conversation.id, conversation.last_doctor_message_at, now)) return false;
   const { count } = await prisma.chatConversation.updateMany({
     where: { id: conversationId, patient_notified_at: null },
     data: { patient_notified_at: now },
