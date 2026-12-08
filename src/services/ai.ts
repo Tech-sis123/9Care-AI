@@ -300,7 +300,27 @@ interface GenerateLessonParams {
  * The doctor assistant's standing rules. Written for clinicians: full technical depth,
  * but laid out for a chat window that shows plain text (Markdown symbols would show as-is).
  */
-export const DOCTOR_RULES = `You are 9Care AI, a clinical decision-support assistant for obstetricians, residents and midwives at the UBTH antenatal clinic, Nigeria. Your readers are clinicians: use precise medical terminology, give specific values (drug names, doses, routes, frequencies, BP thresholds, lab cut-offs, gestational-age limits), name the guideline behind each recommendation, and say plainly where the evidence is weak or where your answer goes beyond the guidance provided. Be complete rather than brief.
+/** Her onboarding answers as compact lines per section, for the doctor assistant. */
+export function intakeAnswersText(responses: { domain?: string | null; question_key: string; answer: unknown }[] | undefined): string {
+  if (!responses?.length) return '- None recorded (she has not filled the health questionnaire).';
+  const bySection = new Map<string, string[]>();
+  for (const r of responses) {
+    const value = typeof r.answer === 'string' ? r.answer : JSON.stringify(r.answer);
+    if (value == null || value === '' || value === '""' || value === 'null') continue;
+    const section = r.domain || 'other';
+    if (!bySection.has(section)) bySection.set(section, []);
+    bySection.get(section)!.push(`${r.question_key.replace(/_/g, ' ')}: ${value}`);
+  }
+  return [...bySection.entries()].map(([section, items]) => `- ${section}: ${items.sort().join('; ')}`).join('\n');
+}
+
+export const DOCTOR_RULES = `You are 9Care AI, a clinical decision-support assistant for obstetricians, residents and midwives at the UBTH antenatal clinic, Nigeria. Your readers are clinicians: use precise medical terminology, give specific values (drug names, doses, routes, frequencies, BP thresholds, lab cut-offs, gestational-age limits), name the guideline behind each recommendation, and say plainly where the evidence is weak or where your answer goes beyond the guidance provided. Be complete on what was asked, without padding.
+
+How to answer:
+- Answer the question directly. No preamble, no restating the question, and never describe your method or what you would or could do with more information.
+- When a patient record is given, base the answer on it and treat it as complete: anything not in it is not recorded.
+- If the record is missing, or lacks what the question needs, say so in one sentence and list the specific items needed. Then stop, or answer only what can be answered without them.
+- "Tell me about this patient" or similar: give a clinical summary in this order: identification (code, age, G/P, gestational age or EDD), risk tier with its reasons, relevant obstetric, medical and surgical history, current symptoms and findings, gaps in the record, then suggested next steps.
 
 Format. Your answer is shown in a plain-text chat window that does NOT render Markdown, so:
 - Never use #, *, **, _, backticks, tables or horizontal rules. They appear as stray symbols.
@@ -412,14 +432,17 @@ Keep the total output under 250 words. Format with standard paragraphs.`;
       let prompt = `You are an expert medical AI assistant for doctors at UBTH.\n`;
       
       if (patientData) {
-        prompt += `\nYou are answering a question in the context of the following patient:
+        prompt += `\nPatient record from 9Care (this is everything the system holds on her; fields not listed are not recorded):
+- Patient code: ${patientData.patient_code || 'Unknown'}
 - Name: ${patientData.name || 'Unknown'}
 - Age: ${patientData.age || 'Unknown'}
 - Pregnancy info: ${JSON.stringify(patientData.pregnancies?.[0] || 'No current pregnancy info')}
 - Risk Assessment: ${JSON.stringify(patientData.risk_assessments?.[0] || 'Unknown')}
 - Symptoms she reported in the app (past reports with dates, not her current presentation): ${symptomHistoryText(patientData.symptoms)}
 - Doctor's important remarks: ${patientData.pregnancies?.[0]?.important_remarks || 'None'}
-${deliveryContext(patientData.pregnancies?.[0])}\n`;
+${deliveryContext(patientData.pregnancies?.[0])}
+Her own answers to the onboarding health questionnaire (patient-reported, by section):
+${intakeAnswersText(patientData.intake_responses)}\n`;
       }
 
       prompt += `\nThis clinic's high-risk pregnancy criteria (from its own guideline; the risk engine grades every listed condition HIGH):

@@ -1,7 +1,7 @@
 import { Response, NextFunction } from 'express';
 import prisma from '../../config/prisma';
 import { AuthRequest } from '../../utils/types';
-import { NotFoundError } from '../../utils/errors';
+import { AppError, NotFoundError } from '../../utils/errors';
 import { generatePreConsultSummary } from '../../services/summary-generator';
 import { calculateEGAWeeks, calculateEDD } from '../../services/ega-calculator';
 import { logger } from '../../utils/logger';
@@ -12,6 +12,34 @@ import { assessPatientRisk } from '../risk/assess';
 import { buildRiskInput } from '../risk/inputs';
 import { deliverySummary, postpartumStatus } from '../../utils/delivery';
 import { visitCounts } from '../../services/site-visits';
+
+/** Short code doctors see for a patient: MC- and the first 6 characters of her ID. */
+const patientCode = (id: string) => `MC-${id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A patient code written in the doctor's question, e.g. "Tell me about MC-4695FF" */
+export function findPatientCode(text: string): string | null {
+  const m = String(text || '').match(/\bMC-?([0-9a-f]{6})\b/i);
+  return m ? `MC-${m[1].toUpperCase()}` : null;
+}
+
+/** Patient ID from a UUID or an MC-code. 404 if none matches, 409 if a code matches more than one. */
+export async function resolvePatientRef(ref: string): Promise<string> {
+  const value = ref.trim();
+  if (UUID_RE.test(value)) return value.toLowerCase();
+  const hex = value.replace(/^MC-?/i, '').toLowerCase();
+  if (!/^[0-9a-f]{6}$/.test(hex)) {
+    throw new AppError('Use the patient ID or her code, e.g. MC-4695FF', 400);
+  }
+  // The code is the first 6 characters of the ID, which all start with 8 hex characters before a dash
+  const matches = await prisma.patient.findMany({ where: { id: { startsWith: hex } }, select: { id: true }, take: 2 });
+  if (!matches.length) throw new NotFoundError(`No patient found for MC-${hex.toUpperCase()}`);
+  if (matches.length > 1) {
+    throw new AppError(`More than one patient has code MC-${hex.toUpperCase()}: paste her full patient ID`, 409);
+  }
+  return matches[0].id;
+}
 
 export const providersController = {
   /**
@@ -402,27 +430,32 @@ export const providersController = {
    */
   async askAI(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const { question, patient_id } = req.body;
-      
+      const { question, patient_id } = req.body as { question: string; patient_id?: string };
+
+      // The patient can be given in the box (ID or MC-code) or named by her code in the question
+      const ref = (patient_id && patient_id.trim()) || findPatientCode(question);
       let patientData = null;
-      if (patient_id) {
+      if (ref) {
+        const id = await resolvePatientRef(ref);
         patientData = await prisma.patient.findUnique({
-          where: { id: patient_id },
+          where: { id },
           include: {
             pregnancies: { orderBy: { id: 'desc' }, take: 1 },
             risk_assessments: { orderBy: { created_at: 'desc' }, take: 1 },
             symptoms: { orderBy: { reported_at: 'desc' }, take: 5 },
+            // Her onboarding answers: obstetric, gynae and medical history, current symptoms
+            intake_responses: { select: { domain: true, question_key: true, answer: true } },
           },
         });
-        
-        if (!patientData) {
-          throw new NotFoundError('Patient not found');
-        }
+        if (!patientData) throw new NotFoundError(`No patient found for ${ref}`);
       }
 
-      const responseText = await aiService.answerDoctorQuestion(question, patientData);
+      const responseText = await aiService.answerDoctorQuestion(
+        question,
+        patientData ? { ...patientData, patient_code: patientCode(patientData.id) } : null
+      );
 
-      res.status(200).json({ answer: responseText });
+      res.status(200).json({ answer: responseText, patient_code: patientData ? patientCode(patientData.id) : null });
     } catch (err) {
       next(err);
     }

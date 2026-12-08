@@ -16,7 +16,8 @@ export const visitIdParamSchema = z.object({
 
 export const askQuestionSchema = z.object({
   question: z.string().min(5, 'Question must be at least 5 characters long').max(1000, 'Question is too long'),
-  patient_id: z.string().uuid('Invalid patient ID').optional(),
+  /** The patient's ID (UUID) or her short code (MC-XXXXXX). Optional: a code in the question also works. */
+  patient_id: z.string().trim().max(64).optional(),
 });
 
 /** Doctor updates index pregnancy / booking investigations for a patient */

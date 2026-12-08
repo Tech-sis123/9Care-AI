@@ -2230,7 +2230,7 @@ const DoctorAuthScreen = ({ onLogin }) => {
 
 const AskAIView = () => {
   const [messages, setMessages] = useState([
-    { role: 'ai', text: 'Hello, Doctor. Ask me a clinical question or provide a Patient ID for a patient-specific analysis.' },
+    { role: 'ai', text: 'Hello, Doctor. Ask me a clinical question. For a specific patient, enter her code (e.g. MC-4695FF) or ID above, or mention her code in your question.' },
   ]);
   const [question, setQuestion] = useState('');
   const [patientId, setPatientId] = useState('');
@@ -2246,16 +2246,17 @@ const AskAIView = () => {
     if (!q || q.length < 5 || loading) return;
     const pid = patientId.trim() || undefined;
     setQuestion('');
-    const userLabel = pid ? `[Patient ${pid.slice(0, 8)}…] ${q}` : q;
+    const userLabel = pid ? `[Patient ${pid.length > 12 ? `${pid.slice(0, 8)}…` : pid.toUpperCase()}] ${q}` : q;
     setMessages(prev => [...prev, { role: 'user', text: userLabel }]);
     setLoading(true);
     try {
       const { data } = await askDoctorAI(q, pid);
       setMessages(prev => [...prev, { role: 'ai', text: data.answer }]);
     } catch (err) {
-      const msg = err.response?.status === 404
-        ? 'Patient not found. Double-check the Patient ID.'
-        : err.response?.status === 403
+      const status = err.response?.status;
+      const msg = [400, 404, 409].includes(status)
+        ? err.response?.data?.error || 'Patient not found. Double-check the patient code or ID.'
+        : status === 403
           ? 'Access denied. Only doctors and department heads can use this assistant.'
           : 'Unable to reach the AI right now. Please try again.';
       setMessages(prev => [...prev, { role: 'ai', text: msg }]);
@@ -2280,7 +2281,7 @@ const AskAIView = () => {
             type="text"
             value={patientId}
             onChange={e => setPatientId(e.target.value)}
-            placeholder="Paste patient UUID here…"
+            placeholder="Patient code (MC-XXXXXX) or ID…"
             className="w-full px-4 py-2.5 border border-amber-100 rounded-xl font-body-md text-sm bg-white focus:outline-none focus:border-primary transition-colors"
           />
         </div>
