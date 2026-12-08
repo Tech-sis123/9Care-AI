@@ -1,4 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// The live default is Claude; fetch is mocked, so any key works
+vi.hoisted(() => {
+  process.env.ANTHROPIC_API_KEY = 'test-key';
+  process.env.AI_MODEL = 'claude-haiku-5-5';
+});
+
 import { PATIENT_RULES, aiService, patientProfileText, recentTurns } from '../src/services/ai';
 
 const now = new Date('2026-12-02T12:00:00Z');
@@ -68,11 +75,11 @@ describe('conversation memory', () => {
 describe('the request sent to the AI', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('rules and her facts as system messages, then the chat, then her message', async () => {
+  it('rules and her facts as system text, then the chat, then her message', async () => {
     let body: any;
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: any) => {
       body = JSON.parse(init.body);
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Make you try small small meals.' } }] }), { status: 200 });
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Make you try small small meals.' }], stop_reason: 'end_turn' }), { status: 200 });
     }));
     const answer = await aiService.answerPatientQuestion(patient, 'what about at night?', {
       history: [
@@ -82,10 +89,12 @@ describe('the request sent to the AI', () => {
     });
     expect(answer).toBe('Make you try small small meals.');
     const roles = body.messages.map((m: any) => m.role);
-    expect(roles.slice(-3)).toEqual(['user', 'assistant', 'user']);
-    expect(body.messages[0]).toEqual({ role: 'system', content: PATIENT_RULES });
-    expect(body.messages.at(-1).content).toBe('what about at night?');
-    expect(JSON.stringify(body.messages)).not.toContain('penicillin');
+    expect(roles).toEqual(['user', 'assistant', 'user']);
+    expect(body.system[0].text).toBe(PATIENT_RULES);
+    expect(body.system.map((s: any) => s.text).join('\n')).toContain('Name: Gloria');
+    // The Pidgin reminder may be joined onto her turn; her words are still last
+    expect(body.messages.at(-1).content).toMatch(/what about at night\?$/);
+    expect(JSON.stringify(body)).not.toContain('penicillin');
     expect(body.max_tokens).toBeLessThan(1600); // short answers (450 + hidden thinking)
   });
 
