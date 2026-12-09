@@ -18,7 +18,7 @@ export const AWAY_MINUTES = 3;
 /** Doctors get one reminder when nobody has picked a message up after this long. */
 export const REMINDER_MINUTES = 30;
 /// When a push notification reached her phone, wait this long for her to read the reply before paying for WhatsApp/SMS
-export const PUSH_GRACE_MINUTES = 120;
+export const PUSH_GRACE_MINUTES = 20;
 /** New conversations a patient can start per hour (each one alerts every doctor). */
 export const NEW_CHATS_PER_HOUR = 5;
 

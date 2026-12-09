@@ -18,6 +18,11 @@ export const askQuestionSchema = z.object({
   question: z.string().min(5, 'Question must be at least 5 characters long').max(1000, 'Question is too long'),
   /** The patient's ID (UUID) or her short code (MC-XXXXXX). Optional: a code in the question also works. */
   patient_id: z.string().trim().max(64).optional(),
+  /** Earlier turns of this chat with the assistant, oldest first, so follow-ups ("more on step 2") make sense */
+  history: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(20000) }))
+    .max(20)
+    .optional(),
 });
 
 /** Doctor updates index pregnancy / booking investigations for a patient */

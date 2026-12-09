@@ -198,13 +198,13 @@ describe('chat with a doctor', () => {
     const id = json.conversation.id;
     sent.sms.length = 0;
     db.patients.get('p1').last_seen_at = minutesAgo(10); // she is away
-    // The doctor replies 30 minutes ago and the push reached her phone
-    const replyAt = minutesAgo(30);
+    // The doctor replied 10 minutes ago and the push reached her phone
+    const replyAt = minutesAgo(10);
     await call(chatController.replyAsDoctor, drA, { id }, { body: 'Reply' });
     db.conversations.get(id).last_doctor_message_at = replyAt;
     db.conversations.get(id).patient_notified_at = null;
     sent.sms.length = 0;
-    db.pushSubs.push({ patient_id: 'p1', last_success_at: minutesAgo(29) });
+    db.pushSubs.push({ patient_id: 'p1', last_success_at: minutesAgo(9) });
     await processChatNotifications();
     expect(sent.sms).toHaveLength(0);
     // Still unread after the grace period: now the SMS goes

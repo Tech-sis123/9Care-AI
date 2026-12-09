@@ -63,8 +63,18 @@ describe('doctor AI: what it is told', () => {
     expect(intakeAnswersText([])).toMatch(/None recorded/);
   });
 
-  it('tells it to answer directly and keep missing-data replies short', () => {
-    expect(DOCTOR_RULES).toMatch(/never describe your method or what you would or could do/);
-    expect(DOCTOR_RULES).toMatch(/say so in one sentence and list the specific items needed/);
+  it("follows Dr. Delight's rules for the Clinician Assistant", () => {
+    // General knowledge answered freely; management strictly by protocol, with full drug details and no guessed doses
+    expect(DOCTOR_RULES).toMatch(/Never say something is not in your documents or sources/);
+    expect(DOCTOR_RULES).toMatch(/name, dose, route, frequency, how long to continue, and what to watch for/);
+    expect(DOCTOR_RULES).toMatch(/Doses: never guess/);
+    expect(DOCTOR_RULES).toMatch(/general practice, not standard protocol/);
+    expect(DOCTOR_RULES).toMatch(/Do not explain how the condition develops, how to diagnose it, or what else it could be, unless the doctor asks/);
+    // No references unless asked; never talk about how it works; no comments on missing patient data
+    expect(DOCTOR_RULES).toMatch(/Give references, citations or sources unless the doctor asks/);
+    expect(DOCTOR_RULES).toMatch(/never say "excerpts", "documents"/);
+    expect(DOCTOR_RULES).toMatch(/Never mention patient IDs or say that no patient information was given/);
+    expect(DOCTOR_RULES).toMatch(/do not comment on what is missing/);
   });
+
 });

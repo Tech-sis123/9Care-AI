@@ -157,12 +157,16 @@ describe('Groq calls', () => {
     expect(promptOf(1)).not.toMatch(/answered similar questions/);
   });
 
-  it('gives the doctor assistant WHO excerpts with source and page', async () => {
+  it('gives the doctor assistant relevant WHO passages, to use silently', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse('ok'));
     await aiService.answerDoctorQuestion('Management of severe pre-eclampsia at 34 weeks');
-    const prompt = JSON.parse(fetchMock.mock.calls[0][1]!.body as string).messages[1].content as string;
-    expect(prompt).toMatch(/WHO guideline excerpts picked for this question/);
-    expect(prompt).toMatch(/\[1\] WHO .*, p\. \d+/);
+    const messages = JSON.parse(fetchMock.mock.calls[0][1]!.body as string).messages as { role: string; content: string }[];
+    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    expect(system).toMatch(/WHO guideline passages that may be relevant/);
+    expect(system).toMatch(/\[1\] WHO .*, p\. \d+/);
+    expect(system).toMatch(/never mention or cite it unless asked for sources/);
+    // Her question goes last, on its own
+    expect(messages.at(-1)).toEqual({ role: 'user', content: 'Management of severe pre-eclampsia at 34 weeks' });
   });
 });
 

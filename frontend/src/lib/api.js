@@ -366,8 +366,14 @@ export const getPushPublicKey = () => axios.get(`${BASE}/push/public-key`);
 export const askPatientAI = (question, history = []) =>
   patientApi.post('/patients/me/ask', { question, history });
 
-export const askDoctorAI = (question, patient_id) =>
-  doctorApi.post('/providers/ask', patient_id ? { question, patient_id } : { question });
+/** history: earlier turns of this chat, oldest first ({ role: 'user' | 'assistant', content }) */
+export const askDoctorAI = (question, patient_id, history = []) =>
+  doctorApi.post(
+    '/providers/ask',
+    { question, ...(patient_id ? { patient_id } : {}), ...(history.length ? { history } : {}) },
+    // Long management answers can take a while; the server gives up first (about 90 s)
+    { timeout: 100000 }
+  );
 
 export const sendDoctorSms = ({ message, patient_ids, send_all, phone_numbers }) =>
   doctorApi.post('/providers/sms', { message, patient_ids, send_all, phone_numbers });

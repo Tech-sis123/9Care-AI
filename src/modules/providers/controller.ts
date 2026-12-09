@@ -430,7 +430,11 @@ export const providersController = {
    */
   async askAI(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const { question, patient_id } = req.body as { question: string; patient_id?: string };
+      const { question, patient_id, history } = req.body as {
+        question: string;
+        patient_id?: string;
+        history?: { role: 'user' | 'assistant'; content: string }[];
+      };
 
       // The patient can be given in the box (ID or MC-code) or named by her code in the question
       const ref = (patient_id && patient_id.trim()) || findPatientCode(question);
@@ -452,7 +456,8 @@ export const providersController = {
 
       const responseText = await aiService.answerDoctorQuestion(
         question,
-        patientData ? { ...patientData, patient_code: patientCode(patientData.id) } : null
+        patientData ? { ...patientData, patient_code: patientCode(patientData.id) } : null,
+        history ?? []
       );
 
       res.status(200).json({ answer: responseText, patient_code: patientData ? patientCode(patientData.id) : null });

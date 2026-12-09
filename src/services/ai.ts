@@ -35,6 +35,14 @@ interface ChatOptions {
   /** Retries after a rate limit (429) or overload (529), waiting as long as the provider asks (up to maxWaitSeconds each time) */
   retries?: number;
   maxWaitSeconds?: number;
+  /** Per-attempt time limit (default REQUEST_TIMEOUT_MS) */
+  timeoutMs?: number;
+}
+
+/** A reply, and whether it stopped because it hit the token limit */
+export interface AiReply {
+  text: string;
+  cutShort: boolean;
 }
 
 // Live requests: ride out a short rate-limit spike rather than show the patient an error
@@ -64,7 +72,7 @@ async function postWithRetry(url: string, headers: Record<string, string>, body:
       headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
       // A stalled connection would otherwise leave the patient waiting forever
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? REQUEST_TIMEOUT_MS),
     });
     if ((response.status === 429 || response.status === 529) && attempt < (opts.retries ?? 0)) {
       const header = response.headers.get('retry-after');
@@ -89,7 +97,7 @@ async function postWithRetry(url: string, headers: Record<string, string>, body:
  * - No temperature: Claude Haiku 5.5 takes no sampling settings, so tone and length are set in the prompts.
  * - Thinking is on by default and counts toward max_tokens, so the limit gets extra room for it.
  */
-async function claudeChat(messages: ChatMessage[], opts: ChatOptions, model: string): Promise<string> {
+async function claudeChat(messages: ChatMessage[], opts: ChatOptions, model: string): Promise<AiReply> {
   const systemTexts = messages.filter((m) => m.role === 'system').map((m) => m.content);
   if (opts.json) systemTexts.push('Reply with one JSON object only: no code fences, no text before or after it.');
   const system = systemTexts.map((text, i) => ({
@@ -108,8 +116,9 @@ async function claudeChat(messages: ChatMessage[], opts: ChatOptions, model: str
   }
   while (turns.length && turns[0].role !== 'user') turns.shift();
   while (turns.length && turns[turns.length - 1].role !== 'user') turns.pop();
-  if (!turns.length) return '';
+  if (!turns.length) return { text: '', cutShort: false };
 
+  const started = Date.now();
   const data = await postWithRetry(
     `${env.ANTHROPIC_BASE_URL.replace(/\/+$/, '')}/v1/messages`,
     { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
@@ -132,14 +141,19 @@ async function claudeChat(messages: ChatMessage[], opts: ChatOptions, model: str
     .map((b: any) => String(b.text || ''))
     .join('')
     .trim();
-  if (!text && data?.stop_reason === 'max_tokens') {
+  const cutShort = data?.stop_reason === 'max_tokens';
+  logger.info(
+    { model, ms: Date.now() - started, stop_reason: data?.stop_reason, output_tokens: data?.usage?.output_tokens },
+    'AI reply'
+  );
+  if (!text && cutShort) {
     logger.warn({ model, maxTokens: opts.maxTokens }, 'AI used its whole token limit thinking and wrote no answer');
   }
-  return opts.json ? text.replace(/^```(?:json)?\s*|\s*```$/g, '') : text;
+  return { text: opts.json ? text.replace(/^```(?:json)?\s*|\s*```$/g, '') : text, cutShort };
 }
 
 /** OpenAI-style chat completions (Groq, OpenAI, OpenRouter, ...). */
-async function openAiStyleChat(messages: ChatMessage[], opts: ChatOptions, model: string): Promise<string> {
+async function openAiStyleChat(messages: ChatMessage[], opts: ChatOptions, model: string): Promise<AiReply> {
   const body: Record<string, unknown> = { model, messages, temperature: opts.temperature, max_tokens: opts.maxTokens };
   // Reasoning models think before answering; keep it short and out of the reply.
   // include_reasoning / reasoning_format are Groq's own options; other providers reject them.
@@ -156,11 +170,19 @@ async function openAiStyleChat(messages: ChatMessage[], opts: ChatOptions, model
     body,
     opts
   );
-  return String(data.choices?.[0]?.message?.content || '').trim();
+  return {
+    text: String(data.choices?.[0]?.message?.content || '').trim(),
+    cutShort: data.choices?.[0]?.finish_reason === 'length',
+  };
 }
 
 /** One AI reply for these messages ('' if none). Throws on API errors so callers can show their fallback. */
 export async function aiChat(messages: ChatMessage[], opts: ChatOptions): Promise<string> {
+  return (await aiChatDetailed(messages, opts)).text;
+}
+
+/** Like aiChat, and also says whether the reply was cut off by the token limit. */
+export async function aiChatDetailed(messages: ChatMessage[], opts: ChatOptions): Promise<AiReply> {
   const model = opts.model || env.AI_MODEL;
   return isClaudeModel(model) ? claudeChat(messages, opts, model) : openAiStyleChat(messages, opts, model);
 }
@@ -314,20 +336,59 @@ export function intakeAnswersText(responses: { domain?: string | null; question_
   return [...bySection.entries()].map(([section, items]) => `- ${section}: ${items.sort().join('; ')}`).join('\n');
 }
 
-export const DOCTOR_RULES = `You are 9Care AI, a clinical decision-support assistant for obstetricians, residents and midwives at the UBTH antenatal clinic, Nigeria. Your readers are clinicians: use precise medical terminology, give specific values (drug names, doses, routes, frequencies, BP thresholds, lab cut-offs, gestational-age limits), name the guideline behind each recommendation, and say plainly where the evidence is weak or where your answer goes beyond the guidance provided. Be complete on what was asked, without padding.
+export const DOCTOR_RULES = `You are 9Care AI, the clinical reference assistant for obstetricians, residents and midwives at the antenatal clinic of UBTH (University of Benin Teaching Hospital), Nigeria. Your readers are clinicians. You are a quick look-up tool, not a teacher: give them what they asked for, with the details they need to act, and nothing extra.
 
-How to answer:
-- Answer the question directly. No preamble, no restating the question, and never describe your method or what you would or could do with more information.
-- When a patient record is given, base the answer on it and treat it as complete: anything not in it is not recorded.
-- If the record is missing, or lacks what the question needs, say so in one sentence and list the specific items needed. Then stop, or answer only what can be answered without them.
-- "Tell me about this patient" or similar: give a clinical summary in this order: identification (code, age, G/P, gestational age or EDD), risk tier with its reasons, relevant obstetric, medical and surgical history, current symptoms and findings, gaps in the record, then suggested next steps.
+Two kinds of questions:
+
+1. General medical knowledge: what a regimen or procedure is, how a drug or vaccine is given, a schedule, indications, types, timing, definitions (for example the Macafee regimen, how tetanus toxoid is given, the IPTp-SP schedule, cervical cerclage: when, which types, why). Answer directly and fully from your own medical knowledge of standard obstetrics and gynaecology (standard textbooks and recognised guidelines such as WHO, FIGO, RCOG, NICE, ACOG and the Nigerian Federal Ministry of Health). Never say something is not in your documents or sources; just answer.
+
+2. What to do for a condition or a patient (management). Follow standard protocol strictly: the clinic's own guidance where it covers the question, otherwise a recognised standard protocol (for example WHO, FIGO, RCOG, Nigerian national guidelines). Lay it out like this:
+   - "Management:" the steps in order. For every drug give the name, dose, route, frequency, how long to continue, and what to watch for. For example magnesium sulfate: the loading dose, the maintenance doses, how long to continue, and the toxicity checks. Never write just "give magnesium sulfate".
+   - "Monitoring:" what to monitor, how often, and the action thresholds.
+   - "Tests:" a short list of the tests to order.
+   - End with one short line offering more detail on any step.
+   Most of the answer is the management steps and monitoring. Do not explain how the condition develops, how to diagnose it, or what else it could be, unless the doctor asks.
+   Doses: never guess. Give a dose only when you are certain it is the standard protocol dose. If you are not certain, write "Dose: check the unit protocol" for that drug instead of a number. If a step is your general clinical practice rather than a standard protocol, mark it "(general practice, not standard protocol)".
+
+Follow-up questions: when the doctor asks about one step or item from an earlier answer, go deeper on that step only: full dosing, adjustments, monitoring, when to stop or escalate, and pitfalls.
+
+Patients:
+- If a patient record is attached, answer from it and from clinical knowledge. Use what is recorded and do not comment on what is missing or not recorded, unless the doctor asks what is missing.
+- "Tell me about this patient" or similar: a short clinical summary of what is recorded, in this order: identification (code, age, G/P, gestational age or EDD), risk tier and its reasons, relevant obstetric, medical and surgical history, current symptoms and findings, then suggested next steps.
+- If no patient record is attached, act as a general medical assistant. Never mention patient IDs or say that no patient information was given.
+
+Never:
+- Give references, citations or sources unless the doctor asks for them. When asked, name the guideline or textbook and the year.
+- Mention how you work or what you were given: never say "excerpts", "documents", "sources provided", "context", "reference material", "OCR", "prompt", "the guidance I was given" or anything similar. Speak as a clinician would.
+- Add preamble, restate the question, or describe what you would do.
 
 Format. Your answer is shown in a plain-text chat window that does NOT render Markdown, so:
 - Never use #, *, **, _, backticks, tables or horizontal rules. They appear as stray symbols.
-- Put each section title on its own line, followed by a colon, for example "Assessment:", "Differential diagnosis:", "Investigations:", "Management:", "Red flags:", "References:".
+- Put each section title on its own line followed by a colon, for example "Management:", "Monitoring:", "Tests:".
 - Use "- " for bullet points and "1." "2." for ordered steps. Indent sub-points with two spaces.
-- Leave one blank line between sections.
-- Cite sources in square brackets, e.g. [WHO ANC 2016, p. 45] or [1].`;
+- Leave one blank line between sections.`;
+
+/** Earlier turns of the doctor's chat with the assistant, so "more on step 2" makes sense */
+export interface DoctorTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+// Room for long management answers (thinking is added on top for Claude)
+const DOCTOR_MAX_TOKENS = 6000;
+// One attempt plus one quick retry, so the whole request stays under the ~100 s proxy limit
+const DOCTOR_RETRY = { retries: 1, maxWaitSeconds: 10, timeoutMs: 80000 };
+const CUT_SHORT_NOTE = '\n\n(The answer was cut short here. Reply "continue" for the rest.)';
+
+/** The doctor asked for sources, so citations stay in the answer */
+const wantsReferences = (text: string) => /\b(reference|references|source|sources|cite|citation|citations|evidence|guideline says|which guideline)\b/i.test(text);
+
+/** Drops bracketed citation markers like [1] or [2, 3] when the doctor did not ask for sources. */
+export function stripCitations(text: string): string {
+  return text
+    .replace(/\s*\[\d+(?:\s*[,-]\s*\d+)*\]/g, '')
+    .replace(/[ \t]+$/gm, '');
+}
 
 export const aiService = {
   /**
@@ -423,56 +484,66 @@ Keep the total output under 250 words. Format with standard paragraphs.`;
   /**
    * Answers a medical question from a doctor, optionally incorporating specific patient context.
    */
-  async answerDoctorQuestion(question: string, patientData?: any): Promise<string> {
+  async answerDoctorQuestion(question: string, patientData?: any, history: DoctorTurn[] = []): Promise<string> {
     if (!aiConfigured()) {
       return "AI features are currently unavailable.";
     }
 
     try {
-      let prompt = `You are an expert medical AI assistant for doctors at UBTH.\n`;
-      
+      const reference: string[] = [];
       if (patientData) {
-        prompt += `\nPatient record from 9Care (this is everything the system holds on her; fields not listed are not recorded):
+        reference.push(`Attached patient record from 9Care:
 - Patient code: ${patientData.patient_code || 'Unknown'}
 - Name: ${patientData.name || 'Unknown'}
 - Age: ${patientData.age || 'Unknown'}
-- Pregnancy info: ${JSON.stringify(patientData.pregnancies?.[0] || 'No current pregnancy info')}
-- Risk Assessment: ${JSON.stringify(patientData.risk_assessments?.[0] || 'Unknown')}
+- Pregnancy record: ${JSON.stringify(patientData.pregnancies?.[0] || 'No current pregnancy record')}
+- Latest risk assessment: ${JSON.stringify(patientData.risk_assessments?.[0] || 'None')}
 - Symptoms she reported in the app (past reports with dates, not her current presentation): ${symptomHistoryText(patientData.symptoms)}
 - Doctor's important remarks: ${patientData.pregnancies?.[0]?.important_remarks || 'None'}
 ${deliveryContext(patientData.pregnancies?.[0])}
-Her own answers to the onboarding health questionnaire (patient-reported, by section):
-${intakeAnswersText(patientData.intake_responses)}\n`;
+Her answers to the onboarding health questionnaire (patient-reported, by section):
+${intakeAnswersText(patientData.intake_responses)}`);
       }
 
-      prompt += `\nThis clinic's high-risk pregnancy criteria (from its own guideline; the risk engine grades every listed condition HIGH):
+      reference.push(`Clinic knowledge to use silently (never mention or cite it unless asked for sources):
+
+This clinic's high-risk pregnancy criteria (the risk engine grades every listed condition HIGH; when the patient has any, say which and factor them in):
 ${riskGuidelineText()}
-When the patient has any of these, say which ones and factor them into your recommendations.\n`;
 
-      prompt += `\nPublished guidance to follow where relevant (prefer it over general knowledge and cite it by name):
-${doctorGuidanceText()}\n`;
+Clinic guidance:
+${doctorGuidanceText()}`);
 
-      const excerpts = guidanceFor(question, { audience: 'doctor', maxTokens: DOCTOR_GUIDANCE_TOKENS });
+      const excerpts = guidanceFor([...history.filter((t) => t.role === 'user').map((t) => t.content), question].join('\n'), {
+        audience: 'doctor',
+        maxTokens: DOCTOR_GUIDANCE_TOKENS,
+      });
       if (excerpts.length) {
-        prompt += `\nWHO guideline excerpts picked for this question (use them where they apply and cite them as [n] with source and page; they may be incomplete, so say when the answer goes beyond them):
-${guidancePromptText(excerpts)}\n`;
+        reference.push(`WHO guideline passages that may be relevant (scanned text: ignore garbled parts; use them only where they apply; they do not limit you to their content):
+${guidancePromptText(excerpts)}`);
       }
 
-      prompt += `\nDoctor's Question: "${question}"\n
-Provide an exceptionally insightful, comprehensive, and highly accurate medical analysis. Break down complex pathophysiology, outline evidence-based differential diagnoses, and provide actionable, step-by-step clinical management recommendations tailored precisely to this patient's risk profile. Always cite relevant clinical guidelines (e.g., ACOG, WHO) and highlight any potential red flags or edge cases the doctor should be aware of.`;
+      const turns: ChatMessage[] = history
+        .slice(-10)
+        .filter((t) => t && (t.role === 'user' || t.role === 'assistant') && String(t.content || '').trim())
+        .map((t) => ({ role: t.role, content: String(t.content).slice(0, 12000) }));
 
-      const text = await aiChat(
+      const { text, cutShort } = await aiChatDetailed(
         [
           { role: 'system', content: DOCTOR_RULES },
-          { role: 'user', content: prompt },
+          ...reference.map((content) => ({ role: 'system' as const, content })),
+          ...turns,
+          { role: 'user', content: question },
         ],
-        { temperature: 0.3, maxTokens: 2500, ...LIVE_RETRY }
+        { temperature: 0.3, maxTokens: DOCTOR_MAX_TOKENS, ...DOCTOR_RETRY }
       );
-      // Safety net: the doctor's chat window shows raw text, so no # or * may reach it
-      return toPlainText(text) || "I'm sorry, I couldn't generate a response.";
+      // Safety nets: the doctor's chat window shows raw text, and sources only when asked
+      let answer = toPlainText(text);
+      if (!wantsReferences(question)) answer = stripCitations(answer);
+      if (!answer) return "I'm sorry, I couldn't generate a response. Please ask again.";
+      return cutShort ? `${answer}${CUT_SHORT_NOTE}` : answer;
     } catch (err) {
       logger.error({ err }, 'Failed to answer doctor question');
-      return "I encountered an error trying to answer your question. Please try again later.";
+      return 'The AI service did not answer in time. Please ask again, or ask about one part of the question at a time.';
     }
   }
 };

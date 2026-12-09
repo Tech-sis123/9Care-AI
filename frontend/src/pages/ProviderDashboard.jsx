@@ -2247,18 +2247,26 @@ const AskAIView = () => {
     const pid = patientId.trim() || undefined;
     setQuestion('');
     const userLabel = pid ? `[Patient ${pid.length > 12 ? `${pid.slice(0, 8)}…` : pid.toUpperCase()}] ${q}` : q;
-    setMessages(prev => [...prev, { role: 'user', text: userLabel }]);
+    // Earlier questions and answers about the same patient (or none), so "more on step 2" makes sense
+    const samePatient = (m) => (m.pid || '') === (pid || '');
+    const history = messages
+      .filter((m) => m.turn && samePatient(m))
+      .slice(-10)
+      .map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.turn }));
+    setMessages(prev => [...prev, { role: 'user', text: userLabel, turn: q, pid }]);
     setLoading(true);
     try {
-      const { data } = await askDoctorAI(q, pid);
-      setMessages(prev => [...prev, { role: 'ai', text: data.answer }]);
+      const { data } = await askDoctorAI(q, pid, history);
+      setMessages(prev => [...prev, { role: 'ai', text: data.answer, turn: data.answer, pid }]);
     } catch (err) {
       const status = err.response?.status;
       const msg = [400, 404, 409].includes(status)
         ? err.response?.data?.error || 'Patient not found. Double-check the patient code or ID.'
         : status === 403
           ? 'Access denied. Only doctors and department heads can use this assistant.'
-          : 'Unable to reach the AI right now. Please try again.';
+          : err.code === 'ECONNABORTED' || status >= 500
+            ? 'The answer took too long. Please ask again, or ask about one part of the question at a time.'
+            : 'Unable to reach 9Care. Check your internet connection and try again.';
       setMessages(prev => [...prev, { role: 'ai', text: msg }]);
     } finally {
       setLoading(false);
