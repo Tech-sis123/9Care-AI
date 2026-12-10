@@ -8,6 +8,10 @@ const turnOnError = (err) =>
     : 'Could not turn on notifications. Check your connection and try again.';
 
 const IOS_STEPS ='On iPhone, add 9Care to your Home Screen first: tap the Share button, then "Add to Home Screen", and open 9Care from there.';
+// Shown only where she is waiting for a reply, so she knows why she gets no notifications
+const BLOCKED_STEPS =
+  'Notifications are blocked for 9Care on this phone. To allow them, tap the icon next to the web address, then Permissions (or Site settings), then Notifications, and choose Allow.';
+const UNSUPPORTED_STEPS = 'This browser cannot show notifications. Open 9careai.com in Chrome to get them. Replies still come by SMS.';
 
 /**
  * "Get a notification when …" card, shown where it makes sense (her chats, the doctors' chat list).
@@ -25,15 +29,19 @@ export default function NotificationPrompt({ who, api, title, text, className = 
     let live = true;
     pushState().then((s) => {
       if (!live) return;
+      // Blocked or not possible here: say how to fix it, but only where she waits for a reply, once a week
+      const helpOnly = s === 'denied' || s === 'unsupported';
       if (s !== 'on' && pushTurnedOff(who)) setState('snoozed');
-      else setState(!keyMoment && pushPromptSnoozed(who) && s !== 'on' ? 'snoozed' : s);
+      else if (helpOnly && !keyMoment) setState('snoozed');
+      else setState((!keyMoment || helpOnly) && pushPromptSnoozed(who) && s !== 'on' ? 'snoozed' : s);
     });
     return () => {
       live = false;
     };
   }, [who, keyMoment]);
 
-  if (!state || ['on', 'unsupported', 'denied', 'snoozed'].includes(state)) return null;
+  if (!state || ['on', 'snoozed'].includes(state)) return null;
+  const helpText = { 'ios-install': IOS_STEPS, denied: BLOCKED_STEPS, unsupported: UNSUPPORTED_STEPS }[state];
 
   const turnOn = async () => {
     setBusy(true);
@@ -49,7 +57,7 @@ export default function NotificationPrompt({ who, api, title, text, className = 
     }
   };
   const later = () => {
-    if (!keyMoment) snoozePushPrompt(who);
+    if (!keyMoment || state === 'denied' || state === 'unsupported') snoozePushPrompt(who);
     setState('snoozed');
   };
 
@@ -59,17 +67,17 @@ export default function NotificationPrompt({ who, api, title, text, className = 
         <span className="material-symbols-outlined text-primary mt-0.5 w-6 overflow-hidden shrink-0" aria-hidden>notifications_active</span>
         <div className="flex-1 min-w-0 space-y-1">
           <p className="font-semibold text-sm text-on-surface">{title}</p>
-          <p className="text-sm text-on-surface-variant">{state === 'ios-install' ? IOS_STEPS : text}</p>
+          <p className="text-sm text-on-surface-variant">{helpText || text}</p>
         </div>
       </div>
       {error && <p className="text-xs text-error">{error}</p>}
       <div className="flex gap-2 justify-end">
         <button type="button" onClick={later} className="px-3 py-2 rounded-lg text-sm text-on-surface-variant hover:bg-surface-container">
-          {state === 'ios-install' ? 'OK' : 'Not now'}
+          {helpText ? 'OK' : 'Not now'}
         </button>
         {state === 'off' && (
           <button type="button" onClick={turnOn} disabled={busy} className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-semibold disabled:opacity-60">
-            {busy ? 'Turning on…' : 'Turn on'}
+            {busy ? 'Turning on…' : 'Turn on notifications'}
           </button>
         )}
       </div>

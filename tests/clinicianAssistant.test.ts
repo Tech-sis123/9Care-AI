@@ -52,6 +52,14 @@ describe('Clinician Assistant', () => {
     expect(systemText(sentBody(fetchMock))).not.toMatch(/Attached patient record/);
   });
 
+  it('a patient named without her code: one line on how to attach her record, never "no access"', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(claude('Put her 9Care code ...'));
+    await aiService.answerDoctorQuestion("Summarise Ada Test's records on the platform");
+    const system = systemText(sentBody(fetchMock));
+    expect(system).toMatch(/never say you have no access to hospital or patient records/);
+    expect(system).toMatch(/Put her 9Care code \(MC- and 6 characters/);
+  });
+
   it('sends earlier turns so a follow-up about one step makes sense', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(claude('Step 2 in detail ...'));
     await aiService.answerDoctorQuestion('Tell me more about step 2', null, [

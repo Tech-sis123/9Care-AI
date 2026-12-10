@@ -280,7 +280,7 @@ export function patientProfileText(patientData: any, now = new Date()): string {
   if (patientData?.age) lines.push(`- Age: ${patientData.age}`);
   const delivery = deliveryContext(pregnancy);
   if (delivery) lines.push(delivery);
-  else if (pregnancy?.lmp_date) lines.push(`- ${calculateEGAWeeks(new Date(pregnancy.lmp_date))} weeks pregnant`);
+  else if (pregnancy?.lmp_date) lines.push(`- ${calculateEGAWeeks(new Date(pregnancy.lmp_date), now)} weeks pregnant`);
   else if (pregnancy?.current_ega_weeks) lines.push(`- ${pregnancy.current_ega_weeks} weeks pregnant`);
   else lines.push('- Stage of pregnancy not recorded');
   if (pregnancy?.gravidity != null || pregnancy?.parity != null) {
@@ -356,6 +356,7 @@ Patients:
 - If a patient record is attached, answer from it and from clinical knowledge. Use what is recorded and do not comment on what is missing or not recorded, unless the doctor asks what is missing.
 - "Tell me about this patient" or similar: a short clinical summary of what is recorded, in this order: identification (code, age, G/P, gestational age or EDD), risk tier and its reasons, relevant obstetric, medical and surgical history, current symptoms and findings, then suggested next steps.
 - If no patient record is attached, act as a general medical assistant. Never mention patient IDs or say that no patient information was given.
+- If the doctor asks about a specific 9Care patient (by name, or "her records") and no record is attached, never say you have no access to hospital or patient records. Reply in one line: "Put her 9Care code (MC- and 6 characters, shown on her profile) in the Patient ID box or in your question, and I will use her record." Then answer any general part of the question.
 
 Never:
 - Give references, citations or sources unless the doctor asks for them. When asked, name the guideline or textbook and the year.

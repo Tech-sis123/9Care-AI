@@ -113,6 +113,18 @@ const WhatsAppOption = () => (
   </a>
 );
 
+/** The "turn on notifications" card on her chat screens (the clinical team's wording) */
+const ReplyNotificationPrompt = ({ className = '' }) => (
+  <NotificationPrompt
+    who="patient"
+    api={patientApi}
+    keyMoment
+    className={className}
+    title="Turn on notifications to know when a doctor replies"
+    text="We will tell you on this phone as soon as a doctor answers, even when 9Care is closed."
+  />
+);
+
 /** /chat: her previous chats on top, a box for a new message at the bottom. */
 const ChatList = () => {
   const navigate = useNavigate();
@@ -155,6 +167,7 @@ const ChatList = () => {
         </>
       }
     >
+      <ReplyNotificationPrompt className="mb-4" />
       {chats === null ? (
         <p className="text-sm text-on-surface-variant text-center py-10">Loading…</p>
       ) : !hasChats ? (
@@ -284,16 +297,7 @@ const Conversation = ({ id }) => {
         ))
       }
     >
-      {chat && !closed && (
-        <NotificationPrompt
-          who="patient"
-          api={patientApi}
-          keyMoment
-          className="mb-4"
-          title="Get a notification when the doctor replies"
-          text="We will let you know on this phone as soon as a doctor answers, even when 9Care is closed."
-        />
-      )}
+      {chat && !closed && <ReplyNotificationPrompt className="mb-4" />}
       {!chat ? (
         <p className="text-sm text-on-surface-variant text-center py-10">Loading…</p>
       ) : (
