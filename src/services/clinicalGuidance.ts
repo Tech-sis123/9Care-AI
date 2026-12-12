@@ -10,6 +10,8 @@ export interface GuidanceSource {
   id: string;
   title: string;
   citation: string;
+  /** Doctor questions this source is about; it is given to the Clinician Assistant only for those */
+  topics: RegExp;
   /** Key recommendations for the doctor assistant */
   doctor: string[];
   /** Plain-language points the patient assistant may share */
@@ -21,6 +23,8 @@ export const CLINICAL_GUIDANCE: GuidanceSource[] = [
     id: 'figo-anaemia-2025',
     title: 'FIGO good practice recommendations on anaemia in pregnancy, to reduce the incidence and impact of PPH',
     citation: 'Ubom AE, et al. Int J Gynecol Obstet. 2025;171:993–1007. doi:10.1002/ijgo.70529 (CC BY)',
+    topics:
+      /an(a)?emi|ha?emoglobin|\bhb\b|\bpcv\b|haematocrit|hematocrit|\biron\b|ferritin|ferrous|folic|folate|transfus|\biptp?\b|\bsp\b|sulfadoxine|pyrimethamine|malaria|deworm|albendazole|mebendazole|sickle|\bhbss\b|thalass|haemoglobinopath|hemoglobinopath|micronutrient|\bpph\b|postpartum ha?emorrhage/i,
     doctor: [
       'Screen every pregnant woman for anaemia at booking and again at 28 weeks with an FBC; Hb or PCV/haematocrit is acceptable where FBC is unavailable.',
       'Anaemia = Hb < 11.0 g/dL in all trimesters and postpartum (FIGO advises this cutoff over the 10 g/dL used in some African settings, to reduce PPH risk). Severity: mild 10–10.9, moderate 7–9.9, severe < 7 g/dL.',
@@ -48,10 +52,11 @@ export const CLINICAL_GUIDANCE: GuidanceSource[] = [
   },
 ];
 
-export function doctorGuidanceText(): string {
-  return CLINICAL_GUIDANCE.map(
-    (g) => `${g.title} (${g.citation}):\n${g.doctor.map((line) => `- ${line}`).join('\n')}`
-  ).join('\n\n');
+/** The summaries whose topics the question is about (all of them when no question is given). */
+export function doctorGuidanceText(question?: string): string {
+  return CLINICAL_GUIDANCE.filter((g) => question == null || g.topics.test(question))
+    .map((g) => `${g.title} (${g.citation}):\n${g.doctor.map((line) => `- ${line}`).join('\n')}`)
+    .join('\n\n');
 }
 
 export function patientGuidanceText(): string {

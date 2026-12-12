@@ -6,6 +6,7 @@ vi.hoisted(() => {
   process.env.ANTHROPIC_API_KEY ||= 'test-key';
   // The tests below written for Groq keep using a Groq model; the Claude tests pass their model
   process.env.AI_MODEL ||= 'openai/gpt-oss-120b';
+  process.env.AI_DOCTOR_MODEL ||= 'openai/gpt-oss-120b';
 });
 
 import { groqChat, aiChat, aiService, looksLikePidgin } from '../src/services/ai';
@@ -167,8 +168,8 @@ describe('Groq calls', () => {
         .join('\n');
     await aiService.answerDoctorQuestion('Management of severe pre-eclampsia at 34 weeks');
     expect(systemOf(0)).not.toMatch(/WHO guideline passages/);
-    // The guideline summary is there, scoped to its topics
-    expect(systemOf(0)).toMatch(/Use one only when the question is about its topics/);
+    // Not an anaemia question, so no anaemia guideline either
+    expect(systemOf(0)).not.toMatch(/Guideline summary for this topic/);
 
     env.AI_DOCTOR_WHO_PASSAGES = 'on';
     try {

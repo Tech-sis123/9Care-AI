@@ -67,7 +67,9 @@ describe('doctor AI: what it is told', () => {
     // General knowledge answered freely; management strictly by protocol, with full drug details and no guessed doses
     expect(DOCTOR_RULES).toMatch(/Never say something is not in your documents or sources/);
     expect(DOCTOR_RULES).toMatch(/name, dose, route, frequency, how long to continue, and what to watch for/);
-    expect(DOCTOR_RULES).toMatch(/Doses: never guess/);
+    expect(DOCTOR_RULES).toMatch(/Doses: never guess, but do not hold back a standard dose you know/);
+    // Textbook questions answered straight away, not turned into a dose discussion or a question back
+    expect(DOCTOR_RULES).toMatch(/Do not ask the doctor what they mean, do not say you cannot identify it, and do not bring up doses unless the question is about a drug/);
     expect(DOCTOR_RULES).toMatch(/general practice, not standard protocol/);
     expect(DOCTOR_RULES).toMatch(/Do not explain how the condition develops, how to diagnose it, or what else it could be, unless the doctor asks/);
     // No references unless asked; never talk about how it works; no comments on missing patient data

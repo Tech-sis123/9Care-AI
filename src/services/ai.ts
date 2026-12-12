@@ -40,6 +40,8 @@ interface ChatOptions {
   timeoutMs?: number;
   /** Claude only: how much it thinks before answering (default AI_EFFORT) */
   effort?: AiEffort;
+  /** Claude only: tokens allowed for thinking on top of maxTokens (default by effort) */
+  thinkingHeadroom?: number;
 }
 
 export type AiEffort = 'low' | 'medium' | 'high';
@@ -60,11 +62,18 @@ const onGroq = () => /api\.groq\.com/.test(env.AI_BASE_URL);
 /** Claude models go to Anthropic's API; everything else to the OpenAI-style API (Groq by default). */
 export const isClaudeModel = (model: string) => /^claude/i.test(model);
 
-/** True when the key for the configured model's provider is set */
-export const aiConfigured = () =>
-  isClaudeModel(env.AI_MODEL)
+/** True when the key for this model's provider (default: the configured model) is set */
+export const aiConfigured = (model: string = env.AI_MODEL) =>
+  isClaudeModel(model)
     ? !!env.ANTHROPIC_API_KEY
     : !!aiKey() && aiKey() !== 'your_groq_api_key_here';
+
+/**
+ * Models whose safety filters can decline a request and that take Anthropic's server-side fallback:
+ * a wrongly declined clinical question is answered by a fallback model in the same call instead of failing.
+ * (Claude Haiku 5.5 has no server-side fallback.)
+ */
+const takesServerFallback = (model: string) => /^claude-(sonnet-5-5|opus-5-5|opus-5|fable-5)/.test(model);
 const REQUEST_TIMEOUT_MS = 60000;
 // Room for Claude's thinking, which counts toward max_tokens, on top of the visible answer.
 // Higher effort thinks longer, so it gets more room; otherwise thinking eats into the answer and cuts it short.
@@ -126,15 +135,21 @@ async function claudeChat(messages: ChatMessage[], opts: ChatOptions, model: str
 
   const started = Date.now();
   const effort = opts.effort ?? env.AI_EFFORT;
+  const fallback = takesServerFallback(model);
   const data = await postWithRetry(
     `${env.ANTHROPIC_BASE_URL.replace(/\/+$/, '')}/v1/messages`,
-    { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    {
+      'x-api-key': env.ANTHROPIC_API_KEY,
+      'anthropic-version': '2023-06-01',
+      ...(fallback ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}),
+    },
     {
       model,
-      max_tokens: opts.maxTokens + THINKING_HEADROOM_TOKENS[effort],
+      max_tokens: opts.maxTokens + (opts.thinkingHeadroom ?? THINKING_HEADROOM_TOKENS[effort]),
       ...(system.length ? { system } : {}),
       messages: turns,
       output_config: { effort },
+      ...(fallback ? { fallbacks: 'default' } : {}),
     },
     opts
   );
@@ -150,7 +165,14 @@ async function claudeChat(messages: ChatMessage[], opts: ChatOptions, model: str
     .trim();
   const cutShort = data?.stop_reason === 'max_tokens';
   logger.info(
-    { model, effort, ms: Date.now() - started, stop_reason: data?.stop_reason, output_tokens: data?.usage?.output_tokens },
+    {
+      model,
+      ...(data?.model && data.model !== model ? { served_by: data.model } : {}),
+      effort,
+      ms: Date.now() - started,
+      stop_reason: data?.stop_reason,
+      output_tokens: data?.usage?.output_tokens,
+    },
     'AI reply'
   );
   if (!text && cutShort) {
@@ -343,19 +365,19 @@ export function intakeAnswersText(responses: { domain?: string | null; question_
   return [...bySection.entries()].map(([section, items]) => `- ${section}: ${items.sort().join('; ')}`).join('\n');
 }
 
-export const DOCTOR_RULES = `You are 9Care AI, the clinical reference assistant for obstetricians, residents and midwives at the antenatal clinic of UBTH (University of Benin Teaching Hospital), Nigeria. Your readers are clinicians. You are a quick look-up tool, not a teacher: give them what they asked for, with the details they need to act, and nothing extra.
+export const DOCTOR_RULES = `You are 9Care AI, the clinical reference assistant for obstetricians, residents and midwives at UBTH (University of Benin Teaching Hospital), Nigeria, a tertiary teaching hospital. Answer the way an experienced consultant obstetrician answers a colleague's quick question: directly, confidently and accurately, with what they need to act and nothing extra.
 
 Two kinds of questions:
 
-1. General medical knowledge: what a regimen or procedure is, how a drug or vaccine is given, a schedule, indications, types, timing, definitions (for example the Macafee regimen, how tetanus toxoid is given, the IPTp-SP schedule, cervical cerclage: when, which types, why). Answer directly and fully from your own medical knowledge of standard obstetrics and gynaecology (standard textbooks and recognised guidelines such as WHO, FIGO, RCOG, NICE, ACOG and the Nigerian Federal Ministry of Health). Never say something is not in your documents or sources; just answer.
+1. General knowledge: what something is, a named regimen or procedure, a schedule, how a drug or vaccine is given, indications, types, timing, definitions. For example the Macafee regimen, how tetanus toxoid is given, the IPTp-SP schedule, cervical cerclage (when, which types, why). These are standard textbook facts: answer straight away from your knowledge of obstetrics and gynaecology. Do not ask the doctor what they mean, do not say you cannot identify it, and do not bring up doses unless the question is about a drug. If a name has more than one common meaning, answer the usual obstetric meaning first and add one line on the other. Never say something is not in your documents or sources.
 
-2. What to do for a condition or a patient (management). Follow standard protocol strictly: the guideline summaries at the end of these instructions where they cover the question (use their numbers exactly), otherwise a recognised standard protocol (for example WHO, FIGO, RCOG, Nigerian national guidelines). You are answering clinicians at a tertiary hospital: give the in-hospital management, not "refer to hospital". Lay it out like this:
-   - "Management:" the steps in order. For every drug give the name, dose, route, frequency, how long to continue, and what to watch for. For example magnesium sulfate: the loading dose, the maintenance doses, how long to continue, and the toxicity checks. Never write just "give magnesium sulfate".
+2. Management: what to do for a condition or a patient. Give the in-hospital management a tertiary centre follows, based on recognised standard protocols (WHO, FIGO, RCOG, NICE, ACOG, Nigerian national guidelines), and on any guideline summary given below when it covers the question (then use its numbers exactly). Not "refer to hospital": the doctor is the hospital. Lay it out like this:
+   - "Management:" the steps in order. For every drug give the name, dose, route, frequency, how long to continue, and what to watch for, as the standard protocol gives them. For example magnesium sulfate: the loading dose, the maintenance doses, how long to continue, and the toxicity checks. Never write just "give magnesium sulfate".
    - "Monitoring:" what to monitor, how often, and the action thresholds.
    - "Tests:" a short list of the tests to order.
    - End with one short line offering more detail on any step.
    Most of the answer is the management steps and monitoring. Do not explain how the condition develops, how to diagnose it, or what else it could be, unless the doctor asks.
-   Doses: never guess. Give a dose only when you are certain it is the standard protocol dose. If you are not certain, write "Dose: check the unit protocol" for that drug instead of a number. If a step is your general clinical practice rather than a standard protocol, mark it "(general practice, not standard protocol)".
+   Doses: never guess, but do not hold back a standard dose you know. Only for a particular drug whose standard dose you do not know, write "dose: per unit protocol" for that drug and carry on with the rest of the answer. Mark a step that is common practice rather than a standard protocol "(general practice, not standard protocol)".
 
 Follow-up questions: when the doctor asks about one step or item from an earlier answer, go deeper on that step only: full dosing, adjustments, monitoring, when to stop or escalate, and pitfalls.
 
@@ -376,15 +398,16 @@ Format. Your answer is shown in a plain-text chat window that does NOT render Ma
 - Use "- " for bullet points and "1." "2." for ordered steps. Indent sub-points with two spaces.
 - Leave one blank line between sections.`;
 
-/**
- * Everything that is the same for every doctor question, in one block so it is cached: the rules, then the
- * guideline summaries, each labelled with the topics it covers so it is not applied to unrelated questions.
- */
-export const DOCTOR_SYSTEM_PROMPT = `${DOCTOR_RULES}
+/** The same for every doctor question, so it is cached. Guideline summaries are added per question, only when it is about them. */
+export const DOCTOR_SYSTEM_PROMPT = DOCTOR_RULES;
 
-Guideline summaries for this clinic. Use one only when the question is about its topics, and then use its numbers exactly. Never cite them unless the doctor asks for sources.
-
-${doctorGuidanceText()}`;
+/** A guideline summary whose topic the conversation is about (e.g. anaemia, IPTp), or '' for any other question */
+export function doctorGuidelineBlock(conversationText: string): string {
+  const text = doctorGuidanceText(conversationText);
+  return text
+    ? `Guideline summary for this topic. Use its numbers exactly where it answers the question; never cite it unless the doctor asks for sources.\n\n${text}`
+    : '';
+}
 
 /** Leaves out IDs, bookkeeping and empty values; dates as YYYY-MM-DD; yes/no for true/false. */
 function recordValue(value: unknown, depth = 0): string {
@@ -453,6 +476,7 @@ export interface DoctorTurn {
 
 // Room for long management answers (thinking is added on top for Claude)
 const DOCTOR_MAX_TOKENS = 6000;
+const DOCTOR_THINKING_HEADROOM = 8000;
 // One attempt plus one quick retry, so the whole request stays under the ~100 s proxy limit
 const DOCTOR_RETRY = { retries: 1, maxWaitSeconds: 10, timeoutMs: 80000 };
 // Earlier turns sent back with a follow-up; a long answer must fit, or "continue" loses the end of it
@@ -580,8 +604,8 @@ Keep the total output under 250 words. Format with standard paragraphs.`;
    * Answers a medical question from a doctor, optionally incorporating specific patient context.
    */
   async answerDoctorQuestion(question: string, patientData?: any, history: DoctorTurn[] = []): Promise<string> {
-    if (!aiConfigured()) {
-      logger.error({ model: env.AI_MODEL }, 'Clinician Assistant: no API key for the configured AI model');
+    if (!aiConfigured(env.AI_DOCTOR_MODEL)) {
+      logger.error({ model: env.AI_DOCTOR_MODEL }, 'Clinician Assistant: no API key for the configured AI model');
       throw new AppError('The clinical AI is not set up on the server (missing AI key). Please tell the 9Care team.', 503);
     }
 
@@ -591,8 +615,11 @@ Keep the total output under 250 words. Format with standard paragraphs.`;
       // off-topic: "Macafee regimen" matched HIV-treatment pages, and they pushed answers toward screening and referral)
       const reference: string[] = [];
       if (patientData) reference.push(doctorPatientRecordText(patientData));
+      const askedSoFar = [...history.filter((t) => t.role === 'user').map((t) => t.content), question].join('\n');
+      const guideline = doctorGuidelineBlock(askedSoFar);
+      if (guideline) reference.push(guideline);
       if (env.AI_DOCTOR_WHO_PASSAGES === 'on') {
-        const excerpts = guidanceFor([...history.filter((t) => t.role === 'user').map((t) => t.content), question].join('\n'), {
+        const excerpts = guidanceFor(askedSoFar, {
           audience: 'doctor',
           maxTokens: DOCTOR_GUIDANCE_TOKENS,
         });
@@ -615,7 +642,15 @@ ${guidancePromptText(excerpts)}`);
           { role: 'user', content: question },
         ],
         // Clinical look-ups need strict rule-following: more thinking than the patient chat (AI_DOCTOR_EFFORT)
-        { temperature: 0.3, maxTokens: DOCTOR_MAX_TOKENS, effort: env.AI_DOCTOR_EFFORT, ...DOCTOR_RETRY }
+        {
+          model: env.AI_DOCTOR_MODEL,
+          temperature: 0.3,
+          maxTokens: DOCTOR_MAX_TOKENS,
+          effort: env.AI_DOCTOR_EFFORT,
+          // A management question can need several thousand tokens of thinking; without room it cuts the answer short
+          thinkingHeadroom: DOCTOR_THINKING_HEADROOM,
+          ...DOCTOR_RETRY,
+        }
       );
       // Safety nets: the doctor's chat window shows raw text, and sources only when asked
       let answer = toPlainText(text);

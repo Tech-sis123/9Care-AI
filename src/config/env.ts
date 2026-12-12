@@ -33,6 +33,9 @@ const envSchema = z.object({
   /// The Clinician Assistant (doctors' look-ups): follows the protocol rules more strictly with more thinking,
   /// at the cost of a few more seconds per answer.
   AI_DOCTOR_EFFORT: z.enum(['low', 'medium', 'high']).default('medium'),
+  /// Model for the Clinician Assistant only (doctors' look-ups need broad medical knowledge; the patient chat
+  /// keeps AI_MODEL). Set to claude-haiku-5-5 to go back to the cheaper model.
+  AI_DOCTOR_MODEL: z.string().default('claude-sonnet-5-5'),
   /// Scanned WHO passages in the Clinician Assistant's prompt. Off: they are written for first-level health
   /// workers and keyword search often picks off-topic pages. Turn on only after checking answers with them.
   AI_DOCTOR_WHO_PASSAGES: z.enum(['on', 'off']).default('off'),

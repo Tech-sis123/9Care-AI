@@ -122,25 +122,45 @@ describe('Clinician Assistant', () => {
     await aiService.answerDoctorQuestion('What do we do for severe pre-eclampsia?');
     const body = sentBody(fetchMock);
     expect(body.output_config).toEqual({ effort: 'medium' });
-    expect(body.max_tokens).toBe(6000 + 3072);
+    expect(body.max_tokens).toBe(6000 + 8000);
   });
 });
 
 describe('what the Clinician Assistant is given', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('a general question gets the rules and the scoped guideline summary only: no off-topic WHO pages', async () => {
+  it('a general question gets the rules only: no off-topic WHO pages or guideline, on the doctor model', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(claude('The Macafee regimen is ...'));
     await aiService.answerDoctorQuestion('What is the Macafee regimen?');
     const body = sentBody(fetchMock);
+    expect(body.model).toBe('claude-sonnet-5-5');
+    // A declined clinical question is retried on a fallback model in the same call
+    expect(body.fallbacks).toBe('default');
+    expect(fetchMock.mock.calls[0][1].headers['anthropic-beta']).toBe('server-side-fallback-2026-07-01');
     // One fixed, cached block: nothing that changes per question
     expect(body.system).toHaveLength(1);
     expect(body.system[0].cache_control).toEqual({ type: 'ephemeral' });
-    expect(body.system[0].text).toMatch(/Guideline summaries for this clinic\. Use one only when the question is about its topics/);
+    expect(systemText(body)).not.toMatch(/FIGO good practice recommendations|Guideline summary for this topic/);
     // "regimen" used to pull in HIV/ART counselling pages, and the AI guessed Macafee was an HIV or malaria treatment
     expect(systemText(body)).not.toMatch(/antiretroviral|\bART\b|INFORM AND COUNSEL ON HIV/);
     expect(systemText(body)).not.toMatch(/high-risk pregnancy criteria/); // only with a patient attached
     expect(body.messages).toEqual([{ role: 'user', content: 'What is the Macafee regimen?' }]);
+  });
+
+  it('the anaemia guideline comes only with questions about its topics (anaemia, iron, IPTp, sickle cell...)', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(claude('Management: ...'));
+    await aiService.answerDoctorQuestion('How do we treat moderate anaemia at 30 weeks?');
+    await aiService.answerDoctorQuestion('What is the IPTp regimen?');
+    await aiService.answerDoctorQuestion('What do we do for severe pre-eclampsia?');
+    expect(systemText(sentBody(fetchMock, 0))).toMatch(/Guideline summary for this topic[\s\S]*FIGO good practice recommendations on anaemia/);
+    expect(systemText(sentBody(fetchMock, 1))).toMatch(/FIGO good practice recommendations on anaemia/);
+    expect(systemText(sentBody(fetchMock, 2))).not.toMatch(/FIGO good practice recommendations|Guideline summary for this topic/);
+    // The patient chat stays on its own (cheaper) model, without the fallback setting
+    fetchMock.mockResolvedValue(claude('Small small meals.'));
+    await aiService.answerPatientQuestion({ name: 'Ada' }, 'What can I eat?');
+    const patientBody = sentBody(fetchMock, fetchMock.mock.calls.length - 1);
+    expect(patientBody.model).toBe('claude-haiku-5-5');
+    expect(patientBody).not.toHaveProperty('fallbacks');
   });
 
   it("her record reads as plain lines: no raw JSON, IDs or the risk engine's inputs; weeks counted from the LMP today", async () => {
