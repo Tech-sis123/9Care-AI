@@ -7,6 +7,7 @@ import { deliverySummary } from '../utils/delivery';
 import { symptomHistoryText } from './summary-generator';
 import { calculateEGAWeeks } from './ega-calculator';
 import { toPlainText } from '../utils/plainText';
+import { AppError } from '../utils/errors';
 
 /** Tells the model she has already delivered, so it answers about postpartum care, not pregnancy weeks. */
 function deliveryContext(pregnancy: any): string {
@@ -37,7 +38,11 @@ interface ChatOptions {
   maxWaitSeconds?: number;
   /** Per-attempt time limit (default REQUEST_TIMEOUT_MS) */
   timeoutMs?: number;
+  /** Claude only: how much it thinks before answering (default AI_EFFORT) */
+  effort?: AiEffort;
 }
+
+export type AiEffort = 'low' | 'medium' | 'high';
 
 /** A reply, and whether it stopped because it hit the token limit */
 export interface AiReply {
@@ -61,8 +66,9 @@ export const aiConfigured = () =>
     ? !!env.ANTHROPIC_API_KEY
     : !!aiKey() && aiKey() !== 'your_groq_api_key_here';
 const REQUEST_TIMEOUT_MS = 60000;
-// Room for Claude's thinking, which counts toward max_tokens, on top of the visible answer
-const THINKING_HEADROOM_TOKENS = 1024;
+// Room for Claude's thinking, which counts toward max_tokens, on top of the visible answer.
+// Higher effort thinks longer, so it gets more room; otherwise thinking eats into the answer and cuts it short.
+const THINKING_HEADROOM_TOKENS: Record<AiEffort, number> = { low: 1024, medium: 3072, high: 6144 };
 
 /** Sends the request, retrying after rate limits (429) and overload (529) as long as the provider asks. */
 async function postWithRetry(url: string, headers: Record<string, string>, body: unknown, opts: ChatOptions): Promise<any> {
@@ -119,15 +125,16 @@ async function claudeChat(messages: ChatMessage[], opts: ChatOptions, model: str
   if (!turns.length) return { text: '', cutShort: false };
 
   const started = Date.now();
+  const effort = opts.effort ?? env.AI_EFFORT;
   const data = await postWithRetry(
     `${env.ANTHROPIC_BASE_URL.replace(/\/+$/, '')}/v1/messages`,
     { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
     {
       model,
-      max_tokens: opts.maxTokens + THINKING_HEADROOM_TOKENS,
+      max_tokens: opts.maxTokens + THINKING_HEADROOM_TOKENS[effort],
       ...(system.length ? { system } : {}),
       messages: turns,
-      output_config: { effort: env.AI_EFFORT },
+      output_config: { effort },
     },
     opts
   );
@@ -143,7 +150,7 @@ async function claudeChat(messages: ChatMessage[], opts: ChatOptions, model: str
     .trim();
   const cutShort = data?.stop_reason === 'max_tokens';
   logger.info(
-    { model, ms: Date.now() - started, stop_reason: data?.stop_reason, output_tokens: data?.usage?.output_tokens },
+    { model, effort, ms: Date.now() - started, stop_reason: data?.stop_reason, output_tokens: data?.usage?.output_tokens },
     'AI reply'
   );
   if (!text && cutShort) {
@@ -379,6 +386,24 @@ export interface DoctorTurn {
 const DOCTOR_MAX_TOKENS = 6000;
 // One attempt plus one quick retry, so the whole request stays under the ~100 s proxy limit
 const DOCTOR_RETRY = { retries: 1, maxWaitSeconds: 10, timeoutMs: 80000 };
+// Earlier turns sent back with a follow-up; a long answer must fit, or "continue" loses the end of it
+export const DOCTOR_HISTORY_CHARS = 40000;
+
+/** Why the doctor's question got no answer, in words the doctor can act on (sent as an error, never as an answer) */
+function doctorAiError(err: unknown): AppError {
+  const message = String((err as Error)?.message || '');
+  const name = String((err as Error)?.name || '');
+  if (/stop_reason: refusal/.test(message)) {
+    return new AppError('The AI would not answer this question as written. Please rephrase it and ask again.', 502);
+  }
+  if (name === 'TimeoutError' || name === 'AbortError') {
+    return new AppError('The AI took too long to answer. Please ask again, or ask about one part of the question at a time.', 504);
+  }
+  if (/status (429|529)/.test(message)) {
+    return new AppError('The AI service is busy right now. Please wait a minute and ask again.', 503);
+  }
+  return new AppError('The AI service is not answering right now. Please try again in a minute.', 502);
+}
 const CUT_SHORT_NOTE = '\n\n(The answer was cut short here. Reply "continue" for the rest.)';
 
 /** The doctor asked for sources, so citations stay in the answer */
@@ -487,7 +512,8 @@ Keep the total output under 250 words. Format with standard paragraphs.`;
    */
   async answerDoctorQuestion(question: string, patientData?: any, history: DoctorTurn[] = []): Promise<string> {
     if (!aiConfigured()) {
-      return "AI features are currently unavailable.";
+      logger.error({ model: env.AI_MODEL }, 'Clinician Assistant: no API key for the configured AI model');
+      throw new AppError('The clinical AI is not set up on the server (missing AI key). Please tell the 9Care team.', 503);
     }
 
     try {
@@ -526,7 +552,7 @@ ${guidancePromptText(excerpts)}`);
       const turns: ChatMessage[] = history
         .slice(-10)
         .filter((t) => t && (t.role === 'user' || t.role === 'assistant') && String(t.content || '').trim())
-        .map((t) => ({ role: t.role, content: String(t.content).slice(0, 12000) }));
+        .map((t) => ({ role: t.role, content: String(t.content).slice(0, DOCTOR_HISTORY_CHARS) }));
 
       const { text, cutShort } = await aiChatDetailed(
         [
@@ -535,16 +561,20 @@ ${guidancePromptText(excerpts)}`);
           ...turns,
           { role: 'user', content: question },
         ],
-        { temperature: 0.3, maxTokens: DOCTOR_MAX_TOKENS, ...DOCTOR_RETRY }
+        // Clinical look-ups need strict rule-following: more thinking than the patient chat (AI_DOCTOR_EFFORT)
+        { temperature: 0.3, maxTokens: DOCTOR_MAX_TOKENS, effort: env.AI_DOCTOR_EFFORT, ...DOCTOR_RETRY }
       );
       // Safety nets: the doctor's chat window shows raw text, and sources only when asked
       let answer = toPlainText(text);
       if (!wantsReferences(question)) answer = stripCitations(answer);
-      if (!answer) return "I'm sorry, I couldn't generate a response. Please ask again.";
+      if (!answer) {
+        throw new AppError('The AI did not write an answer this time. Please ask again.', 502);
+      }
       return cutShort ? `${answer}${CUT_SHORT_NOTE}` : answer;
     } catch (err) {
+      if (err instanceof AppError) throw err;
       logger.error({ err }, 'Failed to answer doctor question');
-      return 'The AI service did not answer in time. Please ask again, or ask about one part of the question at a time.';
+      throw doctorAiError(err);
     }
   }
 };

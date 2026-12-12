@@ -20,6 +20,7 @@ import DoctorEducationManager from '../components/DoctorEducationManager';
 import DoctorChats from '../components/DoctorChats';
 import { NotificationSetting } from '../components/NotificationPrompt';
 import { disablePushOnSignOut, syncPushSubscription } from '../lib/push';
+import { doctorAiErrorText, doctorChatHistory } from '../lib/doctorAi';
 import WhatsAppConnection from '../components/WhatsAppConnection';
 
 const RISK_COLORS = {
@@ -2234,8 +2235,11 @@ const AskAIView = () => {
   ]);
   const [question, setQuestion] = useState('');
   const [patientId, setPatientId] = useState('');
+  // The patient the server actually found for the last answer ({ pid, code })
+  const [attached, setAttached] = useState(null);
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef(null);
+  const confirmed = attached && attached.pid === patientId.trim() ? attached.code : null;
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -2243,31 +2247,20 @@ const AskAIView = () => {
 
   const send = async () => {
     const q = question.trim();
-    if (!q || q.length < 5 || loading) return;
+    if (!q || q.length < 2 || loading) return;
     const pid = patientId.trim() || undefined;
     setQuestion('');
     const userLabel = pid ? `[Patient ${pid.length > 12 ? `${pid.slice(0, 8)}…` : pid.toUpperCase()}] ${q}` : q;
-    // Earlier questions and answers about the same patient (or none), so "more on step 2" makes sense
-    const samePatient = (m) => (m.pid || '') === (pid || '');
-    const history = messages
-      .filter((m) => m.turn && samePatient(m))
-      .slice(-10)
-      .map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.turn }));
+    const history = doctorChatHistory(messages, pid);
     setMessages(prev => [...prev, { role: 'user', text: userLabel, turn: q, pid }]);
     setLoading(true);
     try {
       const { data } = await askDoctorAI(q, pid, history);
       setMessages(prev => [...prev, { role: 'ai', text: data.answer, turn: data.answer, pid }]);
+      setAttached(data.patient_code && pid ? { pid, code: data.patient_code } : null);
     } catch (err) {
-      const status = err.response?.status;
-      const msg = [400, 404, 409].includes(status)
-        ? err.response?.data?.error || 'Patient not found. Double-check the patient code or ID.'
-        : status === 403
-          ? 'Access denied. Only doctors and department heads can use this assistant.'
-          : err.code === 'ECONNABORTED' || status >= 500
-            ? 'The answer took too long. Please ask again, or ask about one part of the question at a time.'
-            : 'Unable to reach 9Care. Check your internet connection and try again.';
-      setMessages(prev => [...prev, { role: 'ai', text: msg }]);
+      // Errors are shown but never sent back to the AI as part of the conversation (no `turn`)
+      setMessages(prev => [...prev, { role: 'ai', text: doctorAiErrorText(err) }]);
     } finally {
       setLoading(false);
     }
@@ -2308,7 +2301,11 @@ const AskAIView = () => {
         <div className="mb-3 flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2">
           <span className="material-symbols-outlined text-amber-600 text-sm">person_search</span>
           <p className="font-label-sm text-xs text-amber-800">
-            Context locked to patient <span className="font-bold">{patientId.slice(0, 8)}…</span>
+            {confirmed ? (
+              <>Using the record of patient <span className="font-bold">{confirmed}</span></>
+            ) : (
+              <>Her record will be looked up when you ask: <span className="font-bold">{patientId.trim().length > 12 ? `${patientId.trim().slice(0, 8)}…` : patientId.trim().toUpperCase()}</span></>
+            )}
           </p>
         </div>
       )}

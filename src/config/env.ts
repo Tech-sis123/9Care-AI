@@ -29,6 +29,9 @@ const envSchema = z.object({
   ANTHROPIC_BASE_URL: z.string().default('https://api.anthropic.com'),
   /// How much Claude thinks before answering: low keeps replies fast and cheap for live chat.
   AI_EFFORT: z.enum(['low', 'medium', 'high']).default('low'),
+  /// The Clinician Assistant (doctors' look-ups): follows the protocol rules more strictly with more thinking,
+  /// at the cost of a few more seconds per answer.
+  AI_DOCTOR_EFFORT: z.enum(['low', 'medium', 'high']).default('medium'),
   /// Any provider with an OpenAI-style chat API (Groq, OpenAI, Together, OpenRouter, Gemini's OpenAI endpoint...).
   /// Leave both empty to keep using Groq with GROQ_API_KEY.
   AI_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),

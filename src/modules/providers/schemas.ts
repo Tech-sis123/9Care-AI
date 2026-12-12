@@ -15,13 +15,15 @@ export const visitIdParamSchema = z.object({
 });
 
 export const askQuestionSchema = z.object({
-  question: z.string().min(5, 'Question must be at least 5 characters long').max(1000, 'Question is too long'),
+  // Short look-ups ("IPT?") and pasted case notes are both normal for a doctor
+  question: z.string().trim().min(2, 'Please type a question').max(8000, 'The question is too long (8,000 characters at most)'),
   /** The patient's ID (UUID) or her short code (MC-XXXXXX). Optional: a code in the question also works. */
   patient_id: z.string().trim().max(64).optional(),
   /** Earlier turns of this chat with the assistant, oldest first, so follow-ups ("more on step 2") make sense */
+  // A long earlier answer is shortened, never rejected: rejecting it would block every later question in the chat
   history: z
-    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(20000) }))
-    .max(20)
+    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().transform((s) => s.slice(0, 40000)) }))
+    .transform((turns) => turns.slice(-20))
     .optional(),
 });
 

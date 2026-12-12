@@ -76,7 +76,7 @@ describe('Clinician Assistant', () => {
   it('gives long answers room, and says so instead of stopping mid-sentence', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(claude('Management:\n1. Give', 'max_tokens'));
     const answer = await aiService.answerDoctorQuestion('What do we do for antepartum haemorrhage?');
-    expect(sentBody(fetchMock).max_tokens).toBeGreaterThanOrEqual(6000);
+    expect(sentBody(fetchMock).max_tokens).toBeGreaterThanOrEqual(9000);
     expect(answer).toMatch(/cut short here\. Reply "continue" for the rest/);
   });
 
@@ -88,8 +88,73 @@ describe('Clinician Assistant', () => {
     expect(stripCitations('BP 160/110 at 34 weeks')).toBe('BP 160/110 at 34 weeks');
   });
 
-  it('gives a clear message, not a crash, when the AI fails', async () => {
+  it('a failure is an error with a reason, never an answer (so it is not sent back as conversation)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 500, headers: new Headers(), text: async () => 'boom' } as any);
-    expect(await aiService.answerDoctorQuestion('What is the IPT regimen?')).toMatch(/did not answer in time\. Please ask again/);
+    await expect(aiService.answerDoctorQuestion('What is the IPT regimen?')).rejects.toMatchObject({
+      statusCode: 502,
+      message: expect.stringMatching(/not answering right now/),
+    });
+
+    const timeout = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(timeout);
+    await expect(aiService.answerDoctorQuestion('What is the IPT regimen?')).rejects.toMatchObject({
+      statusCode: 504,
+      message: expect.stringMatching(/took too long/),
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(claude('', 'refusal'));
+    await expect(aiService.answerDoctorQuestion('What is the IPT regimen?')).rejects.toMatchObject({
+      message: expect.stringMatching(/rephrase/),
+    });
+  });
+
+  it('the controller passes the reason on to the doctor', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 529, headers: new Headers({ 'retry-after': '999' }), text: async () => 'overloaded' } as any);
+    const res: any = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    const next = vi.fn();
+    await providersController.askAI({ body: { question: 'IPT?' } } as any, res, next);
+    expect(res.json).not.toHaveBeenCalled();
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 503, message: expect.stringMatching(/busy/) });
+  });
+
+  it('thinks more than the patient chat (AI_DOCTOR_EFFORT, default medium), with room for it', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(claude('Management: ...'));
+    await aiService.answerDoctorQuestion('What do we do for severe pre-eclampsia?');
+    const body = sentBody(fetchMock);
+    expect(body.output_config).toEqual({ effort: 'medium' });
+    expect(body.max_tokens).toBe(6000 + 3072);
+  });
+});
+
+describe('Clinician Assistant request limits', () => {
+  it('accepts short look-ups and pasted case notes; shortens a long earlier answer instead of rejecting the chat', async () => {
+    const { askQuestionSchema } = await import('../src/modules/providers/schemas');
+    expect(askQuestionSchema.safeParse({ question: 'IPT?' }).success).toBe(true);
+    expect(askQuestionSchema.safeParse({ question: 'x'.repeat(5000) }).success).toBe(true);
+    const parsed = askQuestionSchema.parse({
+      question: 'continue',
+      history: [
+        { role: 'user', content: 'Management of APH?' },
+        { role: 'assistant', content: 'y'.repeat(60000) },
+      ],
+    });
+    expect(parsed.history![1].content.length).toBe(40000);
+  });
+
+  it('the doctor screen keeps the resent conversation under the size limit, newest turns first', async () => {
+    const { doctorChatHistory, doctorAiErrorText } = await import('../frontend/src/lib/doctorAi.js');
+    const messages = [
+      { role: 'ai', text: 'Hello, Doctor.' }, // greeting: not a turn
+      ...Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? 'ai' : 'user', turn: `${i}:${'z'.repeat(39000)}` })),
+      { role: 'ai', text: 'The AI took too long.' }, // an error: not a turn
+      { role: 'user', turn: 'other patient', pid: 'MC-ABCDEF' },
+    ];
+    const history = doctorChatHistory(messages, undefined);
+    expect(history.length).toBe(7); // 7 x 39 KB fits under 300 KB; the oldest are dropped
+    expect(history.at(-1)!.content.startsWith('11:')).toBe(true);
+    expect(history.every((t) => !t.content.includes('other patient'))).toBe(true);
+    expect(doctorAiErrorText({ response: { status: 504, data: { error: 'The AI took too long to answer.' } } })).toBe('The AI took too long to answer.');
+    expect(doctorAiErrorText({ response: { status: 400, data: { error: 'validation_failed', issues: [{ message: 'Please type a question' }] } } })).toBe('Please type a question');
+    expect(doctorAiErrorText({ response: { status: 413, data: {} } })).toMatch(/grown too long/);
   });
 });

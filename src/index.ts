@@ -48,7 +48,8 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json());
+// The default 100 KB is too small for the Clinician Assistant: each follow-up resends the earlier answers
+app.use(express.json({ limit: '1mb' }));
 app.use(requestId);
 app.use(
   pinoHttp({
