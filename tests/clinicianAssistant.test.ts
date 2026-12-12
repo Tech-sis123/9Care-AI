@@ -126,6 +126,62 @@ describe('Clinician Assistant', () => {
   });
 });
 
+describe('what the Clinician Assistant is given', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('a general question gets the rules and the scoped guideline summary only: no off-topic WHO pages', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(claude('The Macafee regimen is ...'));
+    await aiService.answerDoctorQuestion('What is the Macafee regimen?');
+    const body = sentBody(fetchMock);
+    // One fixed, cached block: nothing that changes per question
+    expect(body.system).toHaveLength(1);
+    expect(body.system[0].cache_control).toEqual({ type: 'ephemeral' });
+    expect(body.system[0].text).toMatch(/Guideline summaries for this clinic\. Use one only when the question is about its topics/);
+    // "regimen" used to pull in HIV/ART counselling pages, and the AI guessed Macafee was an HIV or malaria treatment
+    expect(systemText(body)).not.toMatch(/antiretroviral|\bART\b|INFORM AND COUNSEL ON HIV/);
+    expect(systemText(body)).not.toMatch(/high-risk pregnancy criteria/); // only with a patient attached
+    expect(body.messages).toEqual([{ role: 'user', content: 'What is the Macafee regimen?' }]);
+  });
+
+  it("her record reads as plain lines: no raw JSON, IDs or the risk engine's inputs; weeks counted from the LMP today", async () => {
+    const { doctorPatientRecordText } = await import('../src/services/ai');
+    const text = doctorPatientRecordText(
+      {
+        id: ID,
+        patient_code: 'MC-4695FF',
+        name: 'Ada Test',
+        age: 31,
+        pregnancies: [
+          {
+            id: 'preg-1',
+            patient_id: ID,
+            lmp_date: new Date('2026-04-10T00:00:00Z'),
+            current_ega_weeks: 20,
+            gravidity: 3,
+            parity: 2,
+            genotype: null,
+            booked_anc: true,
+            vitals_log: [{ date: '2026-12-01T00:00:00.000Z', bp_systolic: 150, bp_diastolic: 100 }],
+            important_remarks: 'Previous CS',
+          },
+        ],
+        risk_assessments: [{ id: 'r1', tier: 'HIGH', reasons: ['Previous caesarean section'], engine_version: 'v3', input_snapshot: { secret: 'x' }, created_at: new Date('2026-12-01') }],
+        symptoms: [],
+        intake_responses: [],
+      },
+      new Date('2026-12-12T12:00:00Z')
+    );
+    expect(text).toMatch(/Today's date: 2026-12-12/);
+    expect(text).toMatch(/Gestational age: 35 weeks today \(from LMP\)/);
+    expect(text).not.toMatch(/current ega weeks: 20/);
+    expect(text).toMatch(/Risk tier: HIGH \(Previous caesarean section\), assessed 2026-12-01/);
+    expect(text).toMatch(/vitals log: date: 2026-12-01; bp systolic: 150; bp diastolic: 100/);
+    expect(text).toMatch(/booked anc: yes/);
+    expect(text).not.toMatch(/[{}"]|input_snapshot|input snapshot|engine|preg-1|patient id|genotype/);
+    expect(text).toMatch(/high-risk pregnancy criteria/);
+  });
+});
+
 describe('Clinician Assistant request limits', () => {
   it('accepts short look-ups and pasted case notes; shortens a long earlier answer instead of rejecting the chat', async () => {
     const { askQuestionSchema } = await import('../src/modules/providers/schemas');

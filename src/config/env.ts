@@ -27,11 +27,15 @@ const envSchema = z.object({
   AI_MODEL: z.string().default('claude-haiku-5-5'),
   ANTHROPIC_API_KEY: z.string().default(''),
   ANTHROPIC_BASE_URL: z.string().default('https://api.anthropic.com'),
-  /// How much Claude thinks before answering: low keeps replies fast and cheap for live chat.
-  AI_EFFORT: z.enum(['low', 'medium', 'high']).default('low'),
+  /// How much Claude thinks before answering (patient chat, lessons, chat summaries). medium is Claude Haiku 5.5's
+  /// own default; low is faster and cheaper but follows the safety and style rules less closely.
+  AI_EFFORT: z.enum(['low', 'medium', 'high']).default('medium'),
   /// The Clinician Assistant (doctors' look-ups): follows the protocol rules more strictly with more thinking,
   /// at the cost of a few more seconds per answer.
   AI_DOCTOR_EFFORT: z.enum(['low', 'medium', 'high']).default('medium'),
+  /// Scanned WHO passages in the Clinician Assistant's prompt. Off: they are written for first-level health
+  /// workers and keyword search often picks off-topic pages. Turn on only after checking answers with them.
+  AI_DOCTOR_WHO_PASSAGES: z.enum(['on', 'off']).default('off'),
   /// Any provider with an OpenAI-style chat API (Groq, OpenAI, Together, OpenRouter, Gemini's OpenAI endpoint...).
   /// Leave both empty to keep using Groq with GROQ_API_KEY.
   AI_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),

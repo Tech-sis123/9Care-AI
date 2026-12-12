@@ -95,7 +95,9 @@ describe('the request sent to the AI', () => {
     // The Pidgin reminder may be joined onto her turn; her words are still last
     expect(body.messages.at(-1).content).toMatch(/what about at night\?$/);
     expect(JSON.stringify(body)).not.toContain('penicillin');
-    expect(body.max_tokens).toBeLessThan(1600); // short answers (450 + hidden thinking)
+    // Short answers: 450 tokens to write, plus room for medium-effort thinking
+    expect(body.output_config).toEqual({ effort: 'medium' });
+    expect(body.max_tokens).toBe(450 + 3072);
   });
 
   it('keeps every safety rule', () => {

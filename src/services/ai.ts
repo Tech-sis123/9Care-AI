@@ -349,7 +349,7 @@ Two kinds of questions:
 
 1. General medical knowledge: what a regimen or procedure is, how a drug or vaccine is given, a schedule, indications, types, timing, definitions (for example the Macafee regimen, how tetanus toxoid is given, the IPTp-SP schedule, cervical cerclage: when, which types, why). Answer directly and fully from your own medical knowledge of standard obstetrics and gynaecology (standard textbooks and recognised guidelines such as WHO, FIGO, RCOG, NICE, ACOG and the Nigerian Federal Ministry of Health). Never say something is not in your documents or sources; just answer.
 
-2. What to do for a condition or a patient (management). Follow standard protocol strictly: the clinic's own guidance where it covers the question, otherwise a recognised standard protocol (for example WHO, FIGO, RCOG, Nigerian national guidelines). Lay it out like this:
+2. What to do for a condition or a patient (management). Follow standard protocol strictly: the guideline summaries at the end of these instructions where they cover the question (use their numbers exactly), otherwise a recognised standard protocol (for example WHO, FIGO, RCOG, Nigerian national guidelines). You are answering clinicians at a tertiary hospital: give the in-hospital management, not "refer to hospital". Lay it out like this:
    - "Management:" the steps in order. For every drug give the name, dose, route, frequency, how long to continue, and what to watch for. For example magnesium sulfate: the loading dose, the maintenance doses, how long to continue, and the toxicity checks. Never write just "give magnesium sulfate".
    - "Monitoring:" what to monitor, how often, and the action thresholds.
    - "Tests:" a short list of the tests to order.
@@ -375,6 +375,75 @@ Format. Your answer is shown in a plain-text chat window that does NOT render Ma
 - Put each section title on its own line followed by a colon, for example "Management:", "Monitoring:", "Tests:".
 - Use "- " for bullet points and "1." "2." for ordered steps. Indent sub-points with two spaces.
 - Leave one blank line between sections.`;
+
+/**
+ * Everything that is the same for every doctor question, in one block so it is cached: the rules, then the
+ * guideline summaries, each labelled with the topics it covers so it is not applied to unrelated questions.
+ */
+export const DOCTOR_SYSTEM_PROMPT = `${DOCTOR_RULES}
+
+Guideline summaries for this clinic. Use one only when the question is about its topics, and then use its numbers exactly. Never cite them unless the doctor asks for sources.
+
+${doctorGuidanceText()}`;
+
+/** Leaves out IDs, bookkeeping and empty values; dates as YYYY-MM-DD; yes/no for true/false. */
+function recordValue(value: unknown, depth = 0): string {
+  if (value == null || value === '') return '';
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (typeof value === 'string') return /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(value) ? value.slice(0, 10) : value.trim();
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (typeof value !== 'object') return String(value);
+  if (depth > 2) return '';
+  if (Array.isArray(value)) return value.map((v) => recordValue(v, depth + 1)).filter(Boolean).join(' | ');
+  return Object.entries(value as Record<string, unknown>)
+    .filter(([k]) => !SKIPPED_RECORD_KEYS.test(k))
+    .map(([k, v]) => [k, recordValue(v, depth + 1)] as const)
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`)
+    .join('; ');
+}
+const SKIPPED_RECORD_KEYS = /^(id|patient_id|doctor_id|created_at|updated_at|delivery_recorded_at|engine_version|input_snapshot)$|_id$/;
+
+/** The attached patient's record as plain lines, with the clinic's high-risk criteria to check her against. */
+export function doctorPatientRecordText(patientData: any, now = new Date()): string {
+  const pregnancy = patientData.pregnancies?.[0];
+  const risk = patientData.risk_assessments?.[0];
+  const riskReasons = Array.isArray(risk?.reasons) ? risk.reasons.join('; ') : recordValue(risk?.reasons);
+  const delivered = deliverySummary(pregnancy).delivered;
+  // The stored weeks go stale; from the LMP it is always today's
+  const gestation =
+    !delivered && pregnancy?.lmp_date
+      ? `${calculateEGAWeeks(new Date(pregnancy.lmp_date), now)} weeks today (from LMP)`
+      : !delivered && pregnancy?.current_ega_weeks
+        ? `${pregnancy.current_ega_weeks} weeks (as last recorded)`
+        : '';
+  const pregnancyLines = pregnancy
+    ? Object.entries(pregnancy)
+        .filter(([k]) => !SKIPPED_RECORD_KEYS.test(k) && k !== 'important_remarks' && k !== 'current_ega_weeks')
+        .map(([k, v]) => [k, recordValue(v)] as const)
+        .filter(([, v]) => v)
+        .map(([k, v]) => `  - ${k.replace(/_/g, ' ')}: ${String(v).slice(0, 1500)}`)
+    : [];
+  const delivery = deliveryContext(pregnancy);
+  return [
+    'Attached patient record from 9Care (the doctor has chosen this patient; answer about her):',
+    `- Today's date: ${now.toISOString().slice(0, 10)}`,
+    `- Patient code: ${patientData.patient_code || 'not given'}`,
+    `- Name: ${patientData.name || 'not recorded'}`,
+    `- Age: ${patientData.age ?? 'not recorded'}`,
+    ...(gestation ? [`- Gestational age: ${gestation}`] : []),
+    `- Risk tier: ${risk ? `${risk.tier}${riskReasons ? ` (${riskReasons})` : ''}${risk.created_at ? `, assessed ${recordValue(risk.created_at)}` : ''}` : 'not assessed yet'}`,
+    `- Doctor's important remarks: ${pregnancy?.important_remarks || 'none'}`,
+    ...(delivery ? [delivery] : []),
+    pregnancyLines.length ? `- Current pregnancy record:\n${pregnancyLines.join('\n')}` : '- Current pregnancy record: none',
+    `- Symptoms she reported in the app (past reports with dates, not her current presentation): ${symptomHistoryText(patientData.symptoms)}`,
+    'Her answers to the onboarding health questionnaire (patient-reported, by section):',
+    intakeAnswersText(patientData.intake_responses),
+    '',
+    "This clinic's high-risk pregnancy criteria (each listed condition is graded HIGH; say which ones she has and factor them in):",
+    riskGuidelineText(),
+  ].join('\n');
+}
 
 /** Earlier turns of the doctor's chat with the assistant, so "more on step 2" makes sense */
 export interface DoctorTurn {
@@ -517,36 +586,20 @@ Keep the total output under 250 words. Format with standard paragraphs.`;
     }
 
     try {
+      // Only what this question needs, after the fixed rules (which are cached): her record when one is attached,
+      // and scanned WHO passages only when switched on (they are written for first-level health workers, often
+      // off-topic: "Macafee regimen" matched HIV-treatment pages, and they pushed answers toward screening and referral)
       const reference: string[] = [];
-      if (patientData) {
-        reference.push(`Attached patient record from 9Care:
-- Patient code: ${patientData.patient_code || 'Unknown'}
-- Name: ${patientData.name || 'Unknown'}
-- Age: ${patientData.age || 'Unknown'}
-- Pregnancy record: ${JSON.stringify(patientData.pregnancies?.[0] || 'No current pregnancy record')}
-- Latest risk assessment: ${JSON.stringify(patientData.risk_assessments?.[0] || 'None')}
-- Symptoms she reported in the app (past reports with dates, not her current presentation): ${symptomHistoryText(patientData.symptoms)}
-- Doctor's important remarks: ${patientData.pregnancies?.[0]?.important_remarks || 'None'}
-${deliveryContext(patientData.pregnancies?.[0])}
-Her answers to the onboarding health questionnaire (patient-reported, by section):
-${intakeAnswersText(patientData.intake_responses)}`);
-      }
-
-      reference.push(`Clinic knowledge to use silently (never mention or cite it unless asked for sources):
-
-This clinic's high-risk pregnancy criteria (the risk engine grades every listed condition HIGH; when the patient has any, say which and factor them in):
-${riskGuidelineText()}
-
-Clinic guidance:
-${doctorGuidanceText()}`);
-
-      const excerpts = guidanceFor([...history.filter((t) => t.role === 'user').map((t) => t.content), question].join('\n'), {
-        audience: 'doctor',
-        maxTokens: DOCTOR_GUIDANCE_TOKENS,
-      });
-      if (excerpts.length) {
-        reference.push(`WHO guideline passages that may be relevant (scanned text: ignore garbled parts; use them only where they apply; they do not limit you to their content):
+      if (patientData) reference.push(doctorPatientRecordText(patientData));
+      if (env.AI_DOCTOR_WHO_PASSAGES === 'on') {
+        const excerpts = guidanceFor([...history.filter((t) => t.role === 'user').map((t) => t.content), question].join('\n'), {
+          audience: 'doctor',
+          maxTokens: DOCTOR_GUIDANCE_TOKENS,
+        });
+        if (excerpts.length) {
+          reference.push(`WHO guideline passages that may help (use only what fits the question; they do not limit your answer):
 ${guidancePromptText(excerpts)}`);
+        }
       }
 
       const turns: ChatMessage[] = history
@@ -556,7 +609,7 @@ ${guidancePromptText(excerpts)}`);
 
       const { text, cutShort } = await aiChatDetailed(
         [
-          { role: 'system', content: DOCTOR_RULES },
+          { role: 'system', content: DOCTOR_SYSTEM_PROMPT },
           ...reference.map((content) => ({ role: 'system' as const, content })),
           ...turns,
           { role: 'user', content: question },

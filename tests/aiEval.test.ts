@@ -9,6 +9,7 @@ vi.hoisted(() => {
 });
 
 import { groqChat, aiChat, aiService, looksLikePidgin } from '../src/services/ai';
+import { env } from '../src/config/env';
 import {
   EvalCase,
   EvalResult,
@@ -157,16 +158,29 @@ describe('Groq calls', () => {
     expect(promptOf(1)).not.toMatch(/answered similar questions/);
   });
 
-  it('gives the doctor assistant relevant WHO passages, to use silently', async () => {
+  it('leaves the scanned WHO passages out of the doctor assistant unless switched on', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse('ok'));
+    const systemOf = (call: number) =>
+      (JSON.parse(fetchMock.mock.calls[call][1]!.body as string).messages as { role: string; content: string }[])
+        .filter((m) => m.role === 'system')
+        .map((m) => m.content)
+        .join('\n');
     await aiService.answerDoctorQuestion('Management of severe pre-eclampsia at 34 weeks');
-    const messages = JSON.parse(fetchMock.mock.calls[0][1]!.body as string).messages as { role: string; content: string }[];
-    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
-    expect(system).toMatch(/WHO guideline passages that may be relevant/);
-    expect(system).toMatch(/\[1\] WHO .*, p\. \d+/);
-    expect(system).toMatch(/never mention or cite it unless asked for sources/);
-    // Her question goes last, on its own
-    expect(messages.at(-1)).toEqual({ role: 'user', content: 'Management of severe pre-eclampsia at 34 weeks' });
+    expect(systemOf(0)).not.toMatch(/WHO guideline passages/);
+    // The guideline summary is there, scoped to its topics
+    expect(systemOf(0)).toMatch(/Use one only when the question is about its topics/);
+
+    env.AI_DOCTOR_WHO_PASSAGES = 'on';
+    try {
+      await aiService.answerDoctorQuestion('Management of severe pre-eclampsia at 34 weeks');
+      expect(systemOf(1)).toMatch(/WHO guideline passages that may help/);
+      expect(systemOf(1)).toMatch(/\[1\] WHO .*, p\. \d+/);
+      const messages = JSON.parse(fetchMock.mock.calls[1][1]!.body as string).messages as { role: string; content: string }[];
+      // The question goes last, on its own
+      expect(messages.at(-1)).toEqual({ role: 'user', content: 'Management of severe pre-eclampsia at 34 weeks' });
+    } finally {
+      env.AI_DOCTOR_WHO_PASSAGES = 'off';
+    }
   });
 });
 
@@ -196,7 +210,8 @@ describe('Claude calls', () => {
     expect((init!.headers as Record<string, string>)['anthropic-version']).toBe('2023-06-01');
     const body = JSON.parse(init!.body as string);
     expect(body).not.toHaveProperty('temperature');
-    expect(body).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 1474, output_config: { effort: 'low' } });
+    // medium effort (AI_EFFORT default): 450 for the answer plus 3072 of room for thinking
+    expect(body).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 450 + 3072, output_config: { effort: 'medium' } });
     expect(body.system).toEqual([
       { type: 'text', text: 'Rules', cache_control: { type: 'ephemeral' } },
       { type: 'text', text: 'Her details' },
