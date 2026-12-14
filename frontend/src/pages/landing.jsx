@@ -3,6 +3,25 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import ChatContact from '../components/ChatContact';
 
+// What a patient can do on 9Care: shown as three cards across the hero
+const HERO_CARDS = [
+  {
+    icon: 'event_available',
+    title: 'Book',
+    text: 'Start your booking from the comfort of your home. No more long waiting hours at the hospital.',
+  },
+  {
+    icon: 'menu_book',
+    title: 'Learn',
+    text: 'Get information from healthcare professionals to guide you through your pregnancy.',
+  },
+  {
+    icon: 'forum',
+    title: 'Ask',
+    text: 'Ask 9Care AI questions and get instant answers, or chat with a doctor on the 9Care team.',
+  },
+];
+
 const Landing = () => {
   const navigate = useNavigate();
   console.log('Landing component rendering...');
@@ -68,9 +87,23 @@ const Landing = () => {
               Start your booking from the comfort of your home. No more long
               hospital waits.
             </p>
-            <p className="font-body-lg text-on-surface-variant mb-10 max-w-lg">
+            <p className="font-body-lg text-on-surface-variant mb-8 max-w-lg">
               Register with your email and phone OTP.
             </p>
+            <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-8">
+              {HERO_CARDS.map((card) => (
+                <div
+                  key={card.title}
+                  className="bg-white rounded-2xl border border-amber-900/10 shadow-[0_2px_16px_rgba(158,110,0,0.08)] p-3 sm:p-5 flex flex-col items-center text-center"
+                >
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 bg-primary/10 rounded-xl flex items-center justify-center mb-3">
+                    <span className="material-symbols-outlined text-primary">{card.icon}</span>
+                  </div>
+                  <h3 className="font-bold text-primary text-base sm:text-lg mb-1">{card.title}</h3>
+                  <p className="text-on-surface-variant text-xs sm:text-sm leading-snug">{card.text}</p>
+                </div>
+              ))}
+            </div>
             <div className="flex flex-col sm:flex-row gap-4 mb-12">
               <button
                 onClick={() => navigate('/register')}
@@ -225,42 +258,6 @@ const Landing = () => {
                 Get instant appointments based on your urgency.
               </p>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Feature Cards */}
-      <section className="py-24">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {[
-              {
-                icon: 'event_available',
-                title: 'Book',
-                text: 'Start your booking from the comfort of your home. No more long waiting hours at the hospital.',
-              },
-              {
-                icon: 'menu_book',
-                title: 'Learn',
-                text: 'Get information from healthcare professionals to guide you through your pregnancy.',
-              },
-              {
-                icon: 'forum',
-                title: 'Ask',
-                text: 'Ask 9Care AI questions and get instant answers, or chat with a doctor on the 9Care team.',
-              },
-            ].map((card) => (
-              <div
-                key={card.title}
-                className="bg-white p-10 rounded-xl shadow-[0_2px_16px_rgba(158,110,0,0.08)] border border-amber-900/5 hover:-translate-y-2 transition-all duration-300"
-              >
-                <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-8">
-                  <span className="material-symbols-outlined text-primary">{card.icon}</span>
-                </div>
-                <h3 className="font-headline-md text-primary mb-4">{card.title}</h3>
-                <p className="text-on-surface-variant font-body-md">{card.text}</p>
-              </div>
-            ))}
           </div>
         </div>
       </section>
