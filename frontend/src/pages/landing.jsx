@@ -232,37 +232,35 @@ const Landing = () => {
       {/* Feature Cards */}
       <section className="py-24">
         <div className="max-w-7xl mx-auto px-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Card 1 */}
-            <div className="bg-white p-10 rounded-xl shadow-[0_2px_16px_rgba(158,110,0,0.08)] border border-amber-900/5 hover:-translate-y-2 transition-all duration-300">
-              <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-8">
-                <span className="material-symbols-outlined text-primary">
-                  psychology
-                </span>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {[
+              {
+                icon: 'event_available',
+                title: 'Book',
+                text: 'Start your booking from the comfort of your home. No more long waiting hours at the hospital.',
+              },
+              {
+                icon: 'menu_book',
+                title: 'Learn',
+                text: 'Get information from healthcare professionals to guide you through your pregnancy.',
+              },
+              {
+                icon: 'forum',
+                title: 'Ask',
+                text: 'Ask 9Care AI questions and get instant answers, or chat with a doctor on the 9Care team.',
+              },
+            ].map((card) => (
+              <div
+                key={card.title}
+                className="bg-white p-10 rounded-xl shadow-[0_2px_16px_rgba(158,110,0,0.08)] border border-amber-900/5 hover:-translate-y-2 transition-all duration-300"
+              >
+                <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-8">
+                  <span className="material-symbols-outlined text-primary">{card.icon}</span>
+                </div>
+                <h3 className="font-headline-md text-primary mb-4">{card.title}</h3>
+                <p className="text-on-surface-variant font-body-md">{card.text}</p>
               </div>
-              <h3 className="font-headline-md text-primary mb-4">
-                AI Risk Assessment
-              </h3>
-              <p className="text-on-surface-variant font-body-md">
-                Advanced algorithms trained on local medical data to predict
-                complications before they happen.
-              </p>
-            </div>
-            {/* Card 3 */}
-            <div className="bg-white p-10 rounded-xl shadow-[0_2px_16px_rgba(158,110,0,0.08)] border border-amber-900/5 hover:-translate-y-2 transition-all duration-300">
-              <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-8">
-                <span className="material-symbols-outlined text-primary">
-                  play_circle
-                </span>
-              </div>
-              <h3 className="font-headline-md text-primary mb-4">
-                Education, your way
-              </h3>
-              <p className="text-on-surface-variant font-body-md">
-                Personalized audio and video modules in English and Pidgin,
-                explaining each stage of your pregnancy.
-              </p>
-            </div>
+            ))}
           </div>
         </div>
       </section>
