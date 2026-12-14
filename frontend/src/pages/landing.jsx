@@ -30,12 +30,6 @@ const Landing = () => {
             >
               How it works
             </a>
-            <button
-              onClick={() => navigate('/provider')}
-              className="text-stone-600 hover:text-amber-800 font-body-md transition-all"
-            >
-              For Providers
-            </button>
             <a
               className="text-stone-600 hover:text-amber-800 font-body-md transition-all"
               href="#about"
@@ -67,14 +61,15 @@ const Landing = () => {
             <span className="inline-block py-1 px-4 bg-tertiary-fixed text-primary font-label-sm rounded-full mb-6">
               NATIONWIDE
             </span>
-            <h1 className="font-display-xl text-primary mb-6 leading-tight">
-              Smart care for you <br />
-              and your baby.
+            <h1 className="font-display-xl text-4xl md:text-display-xl text-primary mb-6 leading-tight">
+              How 9Care works
             </h1>
+            <p className="font-body-lg text-on-surface-variant mb-4 max-w-lg">
+              Start your booking from the comfort of your home. No more long
+              hospital waits.
+            </p>
             <p className="font-body-lg text-on-surface-variant mb-10 max-w-lg">
-              9Care AI guides first-trimester mothers through a safe
-              pregnancy with personalized risk assessments and direct links to
-              specialists.
+              Register with your email and phone OTP.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 mb-12">
               <button
@@ -82,9 +77,6 @@ const Landing = () => {
                 className="bg-primary text-on-primary px-8 py-4 rounded-lg font-body-md font-bold hover:opacity-95 transition-all"
               >
                 Register/sign in
-              </button>
-              <button onClick={() => navigate('/provider')} className="border-2 border-primary text-primary px-8 py-4 rounded-lg font-body-md font-bold hover:bg-primary/5 transition-all">
-                I'm a healthcare provider
               </button>
             </div>
             <div className="flex items-center gap-4 text-stone-500">
@@ -492,12 +484,6 @@ const Landing = () => {
             >
               How it works
             </a>
-            <button
-              onClick={() => navigate('/provider')}
-              className="text-stone-400 hover:text-amber-300 underline underline-offset-4"
-            >
-              For Providers
-            </button>
             <a
               className="text-stone-400 hover:text-amber-300 underline underline-offset-4"
               href="#about"
