@@ -232,7 +232,7 @@ const Landing = () => {
       {/* Feature Cards */}
       <section className="py-24">
         <div className="max-w-7xl mx-auto px-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {/* Card 1 */}
             <div className="bg-white p-10 rounded-xl shadow-[0_2px_16px_rgba(158,110,0,0.08)] border border-amber-900/5 hover:-translate-y-2 transition-all duration-300">
               <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-8">
@@ -246,24 +246,6 @@ const Landing = () => {
               <p className="text-on-surface-variant font-body-md">
                 Advanced algorithms trained on local medical data to predict
                 complications before they happen.
-              </p>
-            </div>
-            {/* Card 2 */}
-            <div className="bg-white p-10 rounded-xl shadow-[0_2px_16px_rgba(158,110,0,0.08)] border border-amber-900/5 hover:-translate-y-2 transition-all duration-300">
-              <div className="w-12 h-12 bg-error-container rounded-lg flex items-center justify-center mb-8">
-                <span
-                  className="material-symbols-outlined text-secondary"
-                  style={{ fontVariationSettings: "'FILL' 1" }}
-                >
-                  warning
-                </span>
-              </div>
-              <h3 className="font-headline-md text-primary mb-4">
-                Danger Sign Alerts
-              </h3>
-              <p className="text-on-surface-variant font-body-md">
-                Immediate notification system for red flags like bleeding or
-                blurred vision, alerting medical staff instantly.
               </p>
             </div>
             {/* Card 3 */}
@@ -280,102 +262,6 @@ const Landing = () => {
                 Personalized audio and video modules in English and Pidgin,
                 explaining each stage of your pregnancy.
               </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* For Providers */}
-      <section className="py-24 bg-surface-container overflow-hidden">
-        <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
-          <div>
-            <h2 className="font-display-xl text-primary mb-8">
-              See your patients <br />
-              before they walk in.
-            </h2>
-            <p className="text-on-surface-variant font-body-lg mb-8">
-              Our clinician dashboard gives obstetricians a real-time view
-              of all patients. Prioritize high-risk patients and
-              respond to alerts in seconds.
-            </p>
-            <ul className="space-y-4">
-              <li className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-primary">
-                  check_circle
-                </span>
-                <span className="font-body-md">Automated triage workflow</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-primary">
-                  check_circle
-                </span>
-                <span className="font-body-md">
-                  Real-time danger sign telemetry
-                </span>
-              </li>
-              <li className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-primary">
-                  check_circle
-                </span>
-                <span className="font-body-md">
-                  Integrated patient medical history
-                </span>
-              </li>
-            </ul>
-          </div>
-          <div className="relative">
-            <div className="bg-[#1A1A18] rounded-2xl p-6 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 pb-4 border-b border-white/10">
-                <h4 className="text-white font-headline-md">Patient Queue</h4>
-                <span className="text-stone-400 font-label-sm">
-                  LIVE
-                </span>
-              </div>
-              <div className="space-y-4">
-                {/* High Risk Item */}
-                <div className="bg-white/5 border-l-4 border-secondary p-4 flex justify-between items-center">
-                  <div>
-                    <p className="text-white font-bold">Patience Okon</p>
-                    <p className="text-stone-400 text-xs">
-                      BP: 160/100 · High Risk
-                    </p>
-                  </div>
-                  <span className="bg-secondary text-white text-[10px] px-2 py-1 rounded uppercase">
-                    Critical
-                  </span>
-                </div>
-                {/* Low Risk Item */}
-                <div className="bg-white/5 border-l-4 border-primary p-4 flex justify-between items-center">
-                  <div>
-                    <p className="text-white font-bold">Blessing Osagie</p>
-                    <p className="text-stone-400 text-xs">
-                      Normal vitals · Low Risk
-                    </p>
-                  </div>
-                  <span className="bg-primary text-white text-[10px] px-2 py-1 rounded uppercase">
-                    Routine
-                  </span>
-                </div>
-                {/* Med Risk Item */}
-                <div className="bg-white/5 border-l-4 border-tertiary p-4 flex justify-between items-center opacity-60">
-                  <div>
-                    <p className="text-white font-bold">Efe Williams</p>
-                    <p className="text-stone-400 text-xs">
-                      Med Risk · Review Pending
-                    </p>
-                  </div>
-                  <span className="bg-tertiary text-white text-[10px] px-2 py-1 rounded uppercase">
-                    Pending
-                  </span>
-                </div>
-              </div>
-              <div className="mt-8">
-                <img
-                  className="w-full h-40 object-cover rounded-lg"
-                  alt="Medical dashboard with patient queue"
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuDLZwidpfVMAvaTu44VwejXH-KVNcsJJyyZutvVTI3ZXcI5UYVte9aLnlXp3tHLZTzHaoxcD4EOitz9lgR6aUpbnMOObevQ85lw0KRCd32nmmRLKjCGyOt-2o2j8LGuPsCVgRiLIGjYTUxsRbCbxmv3QChg8EZmERYyGcDEjzc7cij3sUMeSwzIMDCl0uH63VmV3vvB98DbCFVkAwNd_npHByNEAJmkN9WWhIaip0m_2FBluWbnFmXddCi0W1JVT8jWH0lAnD0BTCI"
-                />
-              </div>
             </div>
           </div>
         </div>
@@ -460,6 +346,29 @@ const Landing = () => {
               ))}
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Danger sign alerts (kept low on the page on purpose) */}
+      <section className="py-16 bg-surface-container-low">
+        <div className="max-w-xl mx-auto px-6">
+            <div className="bg-white p-10 rounded-xl shadow-[0_2px_16px_rgba(158,110,0,0.08)] border border-amber-900/5 ">
+              <div className="w-12 h-12 bg-error-container rounded-lg flex items-center justify-center mb-8">
+                <span
+                  className="material-symbols-outlined text-secondary"
+                  style={{ fontVariationSettings: "'FILL' 1" }}
+                >
+                  warning
+                </span>
+              </div>
+              <h3 className="font-headline-md text-primary mb-4">
+                Danger Sign Alerts
+              </h3>
+              <p className="text-on-surface-variant font-body-md">
+                Immediate notification system for red flags like bleeding or
+                blurred vision, alerting medical staff instantly.
+              </p>
+            </div>
         </div>
       </section>
 

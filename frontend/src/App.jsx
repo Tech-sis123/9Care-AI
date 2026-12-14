@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import Landing from "./pages/landing"
+import ForDoctors from "./pages/ForDoctors"
 import RegistrationFlow from "./pages/Register"
 import IntakeQuestionnaire from "./pages/Onboarding"
 import PatientDashboard from "./pages/Dashboard"
@@ -26,6 +27,7 @@ export default function App() {
       <TourProvider>
       <Routes>
         <Route path='/' element={<Landing />} />
+        <Route path='/doctors' element={<ForDoctors />} />
         <Route path='/register' element={<RegistrationFlow />} />
         <Route path='/intake' element={<IntakeQuestionnaire />} />
         <Route path='/dashboard' element={<PatientDashboard />} />

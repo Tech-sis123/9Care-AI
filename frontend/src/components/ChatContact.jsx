@@ -45,8 +45,8 @@ export default function ChatContact({ bubbleText, draft, initialBubble = true, s
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
             </span>
             <span className="pr-2">
-              <span className="block text-[11.5px] font-bold text-stone-900 leading-tight">{bubbleText || 'Need help? Chat with a Doctor 👋'}</span>
-              <span className="block text-[10px] text-stone-500 leading-tight mt-0.5">Online · Ask our doctor anything</span>
+              <span className="block text-[11.5px] font-bold text-stone-900 leading-tight">{bubbleText || 'Interact with 9Care AI or chat with a doctor'}</span>
+              <span className="block text-[10px] text-stone-500 leading-tight mt-0.5">Online · Ask anything</span>
             </span>
           </button>
           <button
