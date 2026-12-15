@@ -2032,7 +2032,10 @@ const SettingsView = ({ onEditProfile, onSignOut, doctor }) => {
 
 // ── Doctor Auth Flow ─────────────────────────────────────────────────
 const DoctorAuthScreen = ({ onLogin }) => {
-  const [view, setView] = useState('login'); // 'login', 'register', 'forgot'
+  // 'login', 'register', 'forgot'. /provider?mode=register opens on the register form.
+  const [view, setView] = useState(() =>
+    new URLSearchParams(window.location.search).get('mode') === 'register' ? 'register' : 'login'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

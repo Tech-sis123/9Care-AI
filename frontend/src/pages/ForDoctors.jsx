@@ -15,13 +15,12 @@ export default function ForDoctors() {
               pregnant_woman
             </span>
             <span className="font-headline-md">9Care AI</span>
-            <span className="font-label-sm text-sm text-stone-500 ml-1">for doctors</span>
           </button>
           <button
             onClick={() => navigate('/provider')}
             className="bg-primary text-on-primary px-6 py-2.5 rounded-full font-body-md font-bold hover:opacity-90 transition-all"
           >
-            Doctor log in
+            Log in
           </button>
         </div>
       </nav>
@@ -64,11 +63,17 @@ export default function ForDoctors() {
                 </li>
               </ul>
               <button
-                onClick={() => navigate('/provider')}
+                onClick={() => navigate('/provider?mode=register')}
                 className="mt-10 bg-primary text-on-primary px-8 py-4 rounded-lg font-body-md font-bold hover:opacity-95 transition-all"
               >
-                Log in or register as a doctor
+                Create an account
               </button>
+              <p className="mt-4 text-on-surface-variant font-body-md">
+                Already have an account?{' '}
+                <button onClick={() => navigate('/provider')} className="text-primary font-bold hover:underline">
+                  Log in
+                </button>
+              </p>
             </div>
             <div className="relative">
               <div className="bg-[#1A1A18] rounded-2xl p-6 shadow-2xl">
