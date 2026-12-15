@@ -94,9 +94,6 @@ const EmergencyReporting = () => {
             <a href="#" className="font-serif text-lg font-medium text-stone-600 hover:text-amber-800 transition-all duration-300">
               How it works
             </a>
-            <button onClick={() => navigate('/provider')} className="font-serif text-lg font-medium text-stone-600 hover:text-amber-800 transition-all duration-300">
-              For Providers
-            </button>
             <a href="#" className="font-serif text-lg font-medium text-stone-600 hover:text-amber-800 transition-all duration-300">
               About
             </a>
@@ -300,9 +297,6 @@ const EmergencyReporting = () => {
             <a href="#" className="font-serif text-sm tracking-wide text-stone-500 hover:text-amber-700 underline underline-offset-4">
               How it works
             </a>
-            <button onClick={() => navigate('/provider')} className="font-serif text-sm tracking-wide text-stone-500 hover:text-amber-700 underline underline-offset-4">
-              For Providers
-            </button>
             <a href="#" className="font-serif text-sm tracking-wide text-stone-500 hover:text-amber-700 underline underline-offset-4">
               About
             </a>

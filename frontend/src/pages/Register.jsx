@@ -294,13 +294,6 @@ const RegistrationFlow = () => {
             </span>
             <span className="font-headline-md">9Care AI</span>
           </button>
-          <button
-            type="button"
-            onClick={() => navigate('/provider')}
-            className="text-stone-600 hover:text-amber-800 font-label-sm uppercase transition-all"
-          >
-            For Providers
-          </button>
         </div>
       </header>
 

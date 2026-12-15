@@ -59,15 +59,9 @@ const Landing = () => {
           <div className="flex items-center gap-4">
             <button
               onClick={() => navigate('/register?mode=login')}
-              className="hidden sm:block text-primary font-body-md font-bold px-3 py-2 hover:opacity-80"
-            >
-              Log in
-            </button>
-            <button
-              onClick={() => navigate('/register')}
               className="bg-primary text-on-primary px-6 py-2.5 rounded-full font-body-md font-bold hover:opacity-90 transition-all scale-95 active:scale-90"
             >
-              Sign up
+              Log in
             </button>
           </div>
         </div>
@@ -80,16 +74,10 @@ const Landing = () => {
             <span className="inline-block py-1 px-4 bg-tertiary-fixed text-primary font-label-sm rounded-full mb-6">
               NATIONWIDE
             </span>
-            <h1 className="font-display-xl text-4xl md:text-display-xl text-primary mb-6 leading-tight">
-              How 9Care works
+            <h1 className="font-display-xl text-4xl md:text-display-xl text-primary mb-8 leading-tight">
+              Smart care for you <br />
+              and your baby.
             </h1>
-            <p className="font-body-lg text-on-surface-variant mb-4 max-w-lg">
-              Start your booking from the comfort of your home. No more long
-              hospital waits.
-            </p>
-            <p className="font-body-lg text-on-surface-variant mb-8 max-w-lg">
-              Register with your email and phone OTP.
-            </p>
             <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-8">
               {HERO_CARDS.map((card) => (
                 <div
@@ -104,13 +92,19 @@ const Landing = () => {
                 </div>
               ))}
             </div>
-            <div className="flex flex-col sm:flex-row gap-4 mb-12">
+            <div className="flex flex-col items-stretch sm:items-start gap-4 mb-12">
               <button
                 onClick={() => navigate('/register')}
-                className="bg-primary text-on-primary px-8 py-4 rounded-lg font-body-md font-bold hover:opacity-95 transition-all"
+                className="bg-primary text-on-primary px-8 py-4 rounded-lg font-body-md font-bold hover:opacity-95 transition-all sm:min-w-[220px]"
               >
-                Register/sign in
+                Register
               </button>
+              <p className="text-on-surface-variant font-body-md text-center sm:text-left">
+                Already registered?{' '}
+                <button onClick={() => navigate('/register?mode=login')} className="text-primary font-bold hover:underline">
+                  Log in
+                </button>
+              </p>
             </div>
             <div className="flex items-center gap-4 text-stone-500">
               <span className="material-symbols-outlined text-primary">
