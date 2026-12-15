@@ -12,13 +12,16 @@ import { setPatientAuth, isPatientAuthenticated, takeAfterLogin, getPatientData 
 import DateOfBirthField from '../components/DateOfBirthField';
 import { dateOfBirthIso, DATE_OF_BIRTH_ERROR } from '../lib/dateOfBirth';
 
+// Rounded, softly filled inputs with an icon on the left
+const FIELD_CLASS =
+  'w-full pl-12 pr-4 py-4 bg-stone-50 border border-stone-200 rounded-2xl text-on-surface placeholder:text-stone-400 focus:ring-2 focus:ring-primary focus:bg-white outline-none';
+
 const RegistrationFlow = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialMode = searchParams.get('mode') === 'login' ? 'login' : 'signup';
 
-  // 'login' | 'signup' — signup steps: phone → otp → credentials
-  const [mode, setMode] = useState(initialMode);
+  // 'login' | 'signup'. Sign-up: 'phone' (Create Account: Email or Phone tab) → for Phone: 'otp' → 'credentials'
   const [step, setStep] = useState(initialMode === 'login' ? 'login' : 'phone');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [pinId, setPinId] = useState('');
@@ -27,7 +30,8 @@ const RegistrationFlow = () => {
   const [otpError, setOtpError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
-  const [authChannel, setAuthChannel] = useState('sms');
+  const [authChannel, setAuthChannel] = useState('sms'); // how the phone code is sent: sms or whatsapp
+  const [signupWith, setSignupWith] = useState('email'); // the Email | Phone tabs on Create Account
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -42,7 +46,6 @@ const RegistrationFlow = () => {
   const [dob, setDob] = useState({ day: '', month: '', year: '' });
 
   const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -70,7 +73,6 @@ const RegistrationFlow = () => {
   };
 
   const switchMode = (next) => {
-    setMode(next);
     setApiError('');
     setOtpError(false);
     setStep(next === 'login' ? 'login' : 'phone');
@@ -93,7 +95,6 @@ const RegistrationFlow = () => {
         d?.issues?.[0]?.message || d?.message || d?.error || 'Failed to send OTP. Try again.';
       if (err.response?.status === 409) {
         setApiError(msg);
-        setMode('login');
         setStep('login');
       } else {
         setApiError(msg);
@@ -134,7 +135,6 @@ const RegistrationFlow = () => {
       const msg = d?.issues?.[0]?.message || d?.message || d?.error;
       if (err.response?.status === 409) {
         setApiError(msg || 'Account already exists. Please log in.');
-        setMode('login');
         setStep('login');
       } else {
         setOtpError(msg || true);
@@ -148,22 +148,23 @@ const RegistrationFlow = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
+  // The six account fields, checked the same way for email sign-up and after a phone code
+  const accountFieldsError = () => {
+    if (formData.password !== formData.confirmPassword) return 'Passwords do not match.';
+    if (formData.password.length < 6) return 'Password must be at least 6 characters.';
+    if (!dateOfBirthIso(dob.day, dob.month, dob.year)) return DATE_OF_BIRTH_ERROR;
+    return '';
+  };
+
   const handleCredentialsSubmit = async (e) => {
     e.preventDefault();
     setApiError('');
-    if (formData.password !== formData.confirmPassword) {
-      setApiError('Passwords do not match.');
-      return;
-    }
-    if (formData.password.length < 6) {
-      setApiError('Password must be at least 6 characters.');
+    const problem = accountFieldsError();
+    if (problem) {
+      setApiError(problem);
       return;
     }
     const dateOfBirth = dateOfBirthIso(dob.day, dob.month, dob.year);
-    if (!dateOfBirth) {
-      setApiError(DATE_OF_BIRTH_ERROR);
-      return;
-    }
     setLoading(true);
     try {
       const name = `${formData.firstName} ${formData.lastName}`.trim();
@@ -199,39 +200,23 @@ const RegistrationFlow = () => {
     }
   };
 
-  const [registerEmail, setRegisterEmail] = useState('');
-  const [registerPassword, setRegisterPassword] = useState('');
-  const [registerName, setRegisterName] = useState('');
-  const [registerPhone, setRegisterPhone] = useState('');
-
   const handleEmailRegisterSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setApiError('');
-    const phoneDigits = registerPhone.replace(/\D/g, '').replace(/^234/, '').replace(/^0/, '');
-    if (phoneDigits.length !== 10) {
-      setApiError('Enter your phone number, e.g. 801 234 5678.');
-      setLoading(false);
+    const problem = accountFieldsError();
+    if (problem) {
+      setApiError(problem);
       return;
     }
-    const dateOfBirth = dateOfBirthIso(dob.day, dob.month, dob.year);
-    if (!dateOfBirth) {
-      setApiError(DATE_OF_BIRTH_ERROR);
-      setLoading(false);
-      return;
-    }
-    if (registerPassword.length < 6) {
-      setApiError('Password must be at least 6 characters.');
-      setLoading(false);
-      return;
-    }
+    setLoading(true);
     try {
+      const name = `${formData.firstName} ${formData.lastName}`.trim();
       const { data } = await registerPatientEmail(
-        registerEmail.trim(),
-        registerPassword,
-        registerName.trim(),
-        formatPhone(registerPhone),
-        dateOfBirth
+        formData.email.trim(),
+        formData.password,
+        name,
+        undefined, // no phone number on the email sign-up
+        dateOfBirthIso(dob.day, dob.month, dob.year)
       );
       setPatientAuth(data.access_token, data.refresh_token, data.patient);
       navigate('/intake?from=email');
@@ -280,6 +265,108 @@ const RegistrationFlow = () => {
     }
   };
 
+  // First name, last name, date of birth, email, password, confirm password
+  const passwordToggle = (shown, setShown) => (
+    <button
+      type="button"
+      onClick={() => setShown((prev) => !prev)}
+      className="absolute right-4 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1"
+      tabIndex={-1}
+      aria-label={shown ? 'Hide password' : 'Show password'}
+    >
+      <span className="material-symbols-outlined text-[22px]">{shown ? 'visibility_off' : 'visibility'}</span>
+    </button>
+  );
+  const fieldIcon = (name) => (
+    <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-stone-400 text-[22px] pointer-events-none">
+      {name}
+    </span>
+  );
+  const accountFields = (
+    <>
+      <div className="relative">
+        {fieldIcon('person')}
+        <input
+          name="firstName"
+          autoComplete="given-name"
+          aria-label="First name"
+          placeholder="First name (e.g. Amina)"
+          value={formData.firstName}
+          onChange={handleProfileChange}
+          className={FIELD_CLASS}
+          required
+        />
+      </div>
+      <div className="relative">
+        {fieldIcon('person')}
+        <input
+          name="lastName"
+          autoComplete="family-name"
+          aria-label="Last name"
+          placeholder="Last name (e.g. Okafor)"
+          value={formData.lastName}
+          onChange={handleProfileChange}
+          className={FIELD_CLASS}
+          required
+        />
+      </div>
+      <DateOfBirthField
+        value={dob}
+        onChange={setDob}
+        label="Date of birth"
+        placeholders={['DD', 'MM', 'YYYY']}
+        labelClassName="text-sm text-on-surface-variant px-1"
+        boxClassName="w-full px-3 py-4 text-center bg-stone-50 border border-stone-200 rounded-2xl focus:ring-2 focus:ring-primary focus:bg-white outline-none"
+      />
+      <div className="relative">
+        {fieldIcon('mail')}
+        <input
+          name="email"
+          type="email"
+          autoComplete="email"
+          aria-label="Email address"
+          placeholder="Email address"
+          value={formData.email}
+          onChange={handleProfileChange}
+          className={FIELD_CLASS}
+          required
+        />
+      </div>
+      <div className="relative">
+        {fieldIcon('lock')}
+        <input
+          name="password"
+          type={showPassword ? 'text' : 'password'}
+          autoComplete="new-password"
+          aria-label="Password"
+          placeholder="Password (6+ characters)"
+          value={formData.password}
+          onChange={handleProfileChange}
+          className={`${FIELD_CLASS} pr-12`}
+          minLength={6}
+          required
+        />
+        {passwordToggle(showPassword, setShowPassword)}
+      </div>
+      <div className="relative">
+        {fieldIcon('lock')}
+        <input
+          name="confirmPassword"
+          type={showConfirmPassword ? 'text' : 'password'}
+          autoComplete="new-password"
+          aria-label="Confirm password"
+          placeholder="Confirm password"
+          value={formData.confirmPassword}
+          onChange={handleProfileChange}
+          className={`${FIELD_CLASS} pr-12`}
+          minLength={6}
+          required
+        />
+        {passwordToggle(showConfirmPassword, setShowConfirmPassword)}
+      </div>
+    </>
+  );
+
   return (
     <div className="min-h-screen flex flex-col font-body-md text-on-surface">
       <header className="bg-stone-50/80 backdrop-blur-md border-b border-amber-900/5 sticky top-0 z-50">
@@ -299,80 +386,55 @@ const RegistrationFlow = () => {
 
       <main className="flex-grow flex items-center justify-center p-0 md:p-8">
         <div className="w-full max-w-[480px] bg-white md:rounded-xl custom-shadow min-h-screen md:min-h-[auto] p-8 md:p-12 flex flex-col relative overflow-hidden">
-          {/* Mode tabs — hide during OTP / credentials mid-flow */}
-          {(step === 'phone' || step === 'login') && (
-            <div className="flex rounded-xl bg-stone-100 p-1 mb-8">
-              <button
-                type="button"
-                onClick={() => switchMode('signup')}
-                className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all ${
-                  mode === 'signup' ? 'bg-white text-primary shadow-sm' : 'text-stone-500'
-                }`}
-              >
-                Sign up
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all ${
-                  mode === 'login' ? 'bg-white text-primary shadow-sm' : 'text-stone-500'
-                }`}
-              >
-                Log in
-              </button>
-            </div>
+          {/* Back: to the homepage, or from the code screen back to the phone number */}
+          {step !== 'credentials' && (
+            <button
+              type="button"
+              onClick={() => (step === 'otp' ? setStep('phone') : navigate('/'))}
+              aria-label="Back"
+              className="self-start -ml-2 mb-6 p-2 rounded-full text-on-surface hover:bg-stone-100 transition-colors"
+            >
+              <span className="material-symbols-outlined">arrow_back</span>
+            </button>
           )}
 
           {/* Login — email + password, no OTP */}
           {step === 'login' && (
             <section className="space-y-8 animate-fade-in">
-              <div className="flex flex-col items-center text-center">
-                <div className="w-16 h-16 bg-primary-fixed rounded-full flex items-center justify-center mb-6">
-                  <span className="material-symbols-outlined text-primary text-4xl">login</span>
-                </div>
-                <h1 className="font-headline-lg text-primary mb-2">Welcome back</h1>
+              <div className="text-center">
+                <h1 className="font-headline-lg text-3xl text-primary mb-2">Welcome back</h1>
                 <p className="font-body-md text-on-surface-variant">
-                  Log in with your email or username and password — no code needed
+                  Log in with your email or username and password
                 </p>
               </div>
-              <form onSubmit={handleLoginSubmit} className="space-y-5">
-                <div className="space-y-1">
-                  <label className="font-label-sm text-on-surface-variant">EMAIL OR USERNAME</label>
+              <form onSubmit={handleLoginSubmit} className="space-y-4">
+                <div className="relative">
+                  {fieldIcon('person')}
                   <input
                     type="text"
                     autoComplete="username"
                     autoCapitalize="none"
+                    aria-label="Email or username"
+                    placeholder="Email or username"
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    className="w-full px-4 py-3 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                    placeholder="you@example.com or your username"
+                    className={FIELD_CLASS}
                     required
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="font-label-sm text-on-surface-variant">PASSWORD</label>
-                  <div className="relative">
-                    <input
-                      type={showLoginPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      className="w-full px-4 py-3 pr-11 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                      placeholder="Your password"
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowLoginPassword((prev) => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 focus:outline-none flex items-center justify-center p-1"
-                      tabIndex={-1}
-                      aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
-                    >
-                      <span className="material-symbols-outlined text-[20px]">
-                        {showLoginPassword ? 'visibility_off' : 'visibility'}
-                      </span>
-                    </button>
-                  </div>
+                <div className="relative">
+                  {fieldIcon('lock')}
+                  <input
+                    type={showLoginPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    aria-label="Password"
+                    placeholder="Password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    className={`${FIELD_CLASS} pr-12`}
+                    required
+                  />
+                  {passwordToggle(showLoginPassword, setShowLoginPassword)}
                 </div>
                 <div className="flex justify-end -mt-2">
                   <button
@@ -387,14 +449,13 @@ const RegistrationFlow = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-primary text-white font-label-sm py-4 rounded-lg flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-60"
+                  className="w-full bg-primary text-white font-bold text-lg py-4 rounded-2xl hover:opacity-90 disabled:opacity-60 shadow-md"
                 >
-                  {loading ? 'Signing in…' : 'Log in'}
-                  {!loading && <span className="material-symbols-outlined text-sm">arrow_forward</span>}
+                  {loading ? 'Logging in…' : 'Log in'}
                 </button>
-                <p className="text-center text-sm text-on-surface-variant">
+                <p className="text-center text-on-surface-variant pt-4">
                   New here?{' '}
-                  <button type="button" onClick={() => switchMode('signup')} className="text-primary font-bold underline">
+                  <button type="button" onClick={() => switchMode('signup')} className="text-primary font-bold hover:underline">
                     Create an account
                   </button>
                 </p>
@@ -402,150 +463,105 @@ const RegistrationFlow = () => {
             </section>
           )}
 
-          {/* Sign-up step 1: Choose Phone or Email */}
+          {/* Create Account: Email tab = the six account fields; Phone tab = phone code first */}
           {step === 'phone' && (
-            <section className="space-y-8 animate-fade-in">
-              <div className="flex flex-col items-center text-center">
-                <div className="w-16 h-16 bg-primary-fixed rounded-full flex items-center justify-center mb-6">
-                  <span className="material-symbols-outlined text-primary text-4xl">pregnant_woman</span>
-                </div>
-                <h1 className="font-headline-lg text-primary mb-2">Welcome to 9Care</h1>
+            <section className="animate-fade-in">
+              <div className="text-center mb-8">
+                <h1 className="font-headline-lg text-3xl text-primary mb-2">Create Account</h1>
                 <p className="font-body-md text-on-surface-variant">
-                  Create your account below
+                  Join 9Care AI for support through every stage of your pregnancy
                 </p>
               </div>
 
-              {/* Toggle for Email vs Phone signup */}
-              <div className="flex justify-center mb-4">
-                 <button type="button" onClick={() => setAuthChannel('email')} className={`px-4 py-2 text-sm font-bold border-b-2 ${authChannel === 'email' ? 'border-primary text-primary' : 'border-transparent text-stone-500'}`}>Email Signup</button>
-                 <button type="button" onClick={() => setAuthChannel('sms')} className={`px-4 py-2 text-sm font-bold border-b-2 ${authChannel === 'sms' ? 'border-primary text-primary' : 'border-transparent text-stone-500'}`}>Phone Signup</button>
+              <div className="flex rounded-2xl bg-stone-100 p-1 mb-6" role="tablist">
+                {[
+                  ['email', 'Email'],
+                  ['phone', 'Phone'],
+                ].map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={signupWith === key}
+                    onClick={() => {
+                      setSignupWith(key);
+                      setApiError('');
+                    }}
+                    className={`flex-1 py-3 rounded-xl text-sm font-bold transition-all ${
+                      signupWith === key ? 'bg-white text-primary shadow-sm' : 'text-stone-500'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
-              {authChannel === 'email' ? (
-                 <form onSubmit={handleEmailRegisterSubmit} className="space-y-6">
+              {signupWith === 'email' ? (
+                <form onSubmit={handleEmailRegisterSubmit} className="space-y-4">
+                  {accountFields}
+                  {apiError && <p className="text-error font-label-sm text-sm text-center">{apiError}</p>}
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full bg-primary text-white font-bold text-lg py-4 rounded-2xl hover:opacity-90 disabled:opacity-60 shadow-md"
+                  >
+                    {loading ? 'Creating account…' : 'Sign Up'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={(e) => handlePhoneSubmit(e, 'sms')} className="space-y-4">
                   <div className="space-y-2">
-                    <label className="font-label-sm text-on-surface-variant">FULL NAME</label>
-                    <input
-                      type="text"
-                      value={registerName}
-                      onChange={(e) => setRegisterName(e.target.value)}
-                      className="w-full px-4 py-3 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                      placeholder="Jane Doe"
-                      required
-                    />
-                  </div>
-                  <DateOfBirthField value={dob} onChange={setDob} />
-                  <div className="space-y-2">
-                    <label className="font-label-sm text-on-surface-variant">EMAIL</label>
-                    <input
-                      type="email"
-                      value={registerEmail}
-                      onChange={(e) => setRegisterEmail(e.target.value)}
-                      className="w-full px-4 py-3 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                      placeholder="you@example.com"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label htmlFor="register-phone" className="font-label-sm text-on-surface-variant">
-                      PHONE NUMBER (PREFERABLY WHATSAPP)
-                    </label>
                     <div className="flex gap-2">
-                      <div className="flex items-center gap-2 px-3 py-3 border border-outline-variant rounded-lg bg-surface-container-low">
+                      <div className="flex items-center px-4 bg-stone-50 border border-stone-200 rounded-2xl">
                         <span className="font-body-md font-bold">+234</span>
                       </div>
-                      <input
-                        id="register-phone"
-                        type="tel"
-                        inputMode="tel"
-                        autoComplete="tel-national"
-                        value={registerPhone}
-                        onChange={(e) => setRegisterPhone(e.target.value)}
-                        className="flex-grow min-w-0 px-4 py-3 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                        placeholder="801 234 5678"
-                        required
-                      />
-                    </div>
-                    <p className="text-xs text-on-surface-variant flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[14px]">chat</span>
-                      Use the number you have WhatsApp on, so your clinic can reach you.
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    <label className="font-label-sm text-on-surface-variant">PASSWORD</label>
-                    <div className="relative">
-                      <input
-                        type={showRegisterPassword ? 'text' : 'password'}
-                        value={registerPassword}
-                        onChange={(e) => setRegisterPassword(e.target.value)}
-                        className="w-full px-4 py-3 pr-11 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                        placeholder="At least 6 characters"
-                        required
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowRegisterPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 focus:outline-none flex items-center justify-center p-1"
-                        tabIndex={-1}
-                        aria-label={showRegisterPassword ? 'Hide password' : 'Show password'}
-                      >
-                        <span className="material-symbols-outlined text-[20px]">
-                          {showRegisterPassword ? 'visibility_off' : 'visibility'}
+                      <div className="relative flex-grow min-w-0">
+                        <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-stone-400 text-[22px] pointer-events-none">
+                          call
                         </span>
-                      </button>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel-national"
+                          aria-label="Phone number"
+                          placeholder="801 234 5678"
+                          value={phoneNumber}
+                          onChange={(e) => setPhoneNumber(e.target.value)}
+                          className={FIELD_CLASS}
+                          required
+                        />
+                      </div>
                     </div>
+                    <p className="text-xs text-on-surface-variant flex items-center gap-1 px-1">
+                      <span className="material-symbols-outlined text-[14px]">chat</span>
+                      Use the number you have WhatsApp on, so your clinic can reach you. We will send you a code.
+                    </p>
                   </div>
                   {apiError && <p className="text-error font-label-sm text-sm text-center">{apiError}</p>}
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full bg-primary text-white font-label-sm py-4 rounded-lg flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-60"
+                    className="w-full bg-primary text-white font-bold text-lg py-4 rounded-2xl hover:opacity-90 disabled:opacity-60 shadow-md"
                   >
-                    {loading ? 'Creating Account...' : 'Sign up'}
-                    {!loading && <span className="material-symbols-outlined text-sm">arrow_forward</span>}
+                    {loading ? 'Sending…' : 'Send verification code'}
                   </button>
-                 </form>
-              ) : (
-                <form onSubmit={(e) => handlePhoneSubmit(e, 'sms')} className="space-y-6">
-                  <div className="space-y-2">
-                  <label className="font-label-sm text-on-surface-variant">PHONE NUMBER (PREFERABLY WHATSAPP)</label>
-                  <div className="flex gap-2">
-                    <div className="flex items-center gap-2 px-3 py-3 border border-outline-variant rounded-lg bg-surface-container-low">
-                      <span className="font-body-md font-bold">+234</span>
-                    </div>
-                    <input
-                      type="tel"
-                      placeholder="801 234 5678"
-                      value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
-                      className="flex-grow px-4 py-3 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                      required
-                    />
-                  </div>
-                  <p className="text-xs text-on-surface-variant flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[14px]">chat</span>
-                    Use the number you have WhatsApp on, so your clinic can reach you.
-                  </p>
-                </div>
-                {apiError && <p className="text-error font-label-sm text-sm text-center">{apiError}</p>}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-primary text-white font-label-sm py-4 rounded-lg flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-60"
-                >
-                  {loading ? 'Sending…' : 'Send verification code'}
-                  {!loading && <span className="material-symbols-outlined text-sm">arrow_forward</span>}
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => handlePhoneSubmit(e, 'whatsapp')}
-                  className="font-label-sm text-secondary hover:underline w-full flex items-center justify-center gap-2"
-                >
-                  <span className="material-symbols-outlined text-sm">chat</span>
-                  Use WhatsApp instead
-                </button>
-              </form>
+                  <button
+                    type="button"
+                    onClick={(e) => handlePhoneSubmit(e, 'whatsapp')}
+                    className="font-label-sm text-secondary hover:underline w-full flex items-center justify-center gap-2"
+                  >
+                    <span className="material-symbols-outlined text-sm">chat</span>
+                    Use WhatsApp instead
+                  </button>
+                </form>
               )}
+
+              <p className="text-center text-on-surface-variant mt-8">
+                Already have an account?{' '}
+                <button type="button" onClick={() => switchMode('login')} className="text-primary font-bold hover:underline">
+                  Log in
+                </button>
+              </p>
             </section>
           )}
 
@@ -603,113 +619,24 @@ const RegistrationFlow = () => {
             </section>
           )}
 
-          {/* After OTP: name + email + password for future logins */}
+          {/* After the phone code: the same six account fields */}
           {step === 'credentials' && (
-            <section className="space-y-6">
-              <div>
-                <h1 className="font-headline-lg text-primary">Create your login</h1>
-                <p className="font-body-md text-on-surface-variant mt-2 text-sm">
-                  Set an email and password so you can sign in later without another OTP code.
+            <section className="animate-fade-in">
+              <div className="text-center mb-8">
+                <h1 className="font-headline-lg text-3xl text-primary mb-2">Create Account</h1>
+                <p className="font-body-md text-on-surface-variant">
+                  Your phone number is confirmed. Now fill in your details so you can log in with your email next time.
                 </p>
               </div>
               <form onSubmit={handleCredentialsSubmit} className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="font-label-sm text-on-surface-variant">FIRST NAME</label>
-                    <input
-                      name="firstName"
-                      value={formData.firstName}
-                      onChange={handleProfileChange}
-                      className="w-full px-4 py-3 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-label-sm text-on-surface-variant">LAST NAME</label>
-                    <input
-                      name="lastName"
-                      value={formData.lastName}
-                      onChange={handleProfileChange}
-                      className="w-full px-4 py-3 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                      required
-                    />
-                  </div>
-                </div>
-                <DateOfBirthField value={dob} onChange={setDob} />
-                <div className="space-y-1">
-                  <label className="font-label-sm text-on-surface-variant">EMAIL</label>
-                  <input
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    value={formData.email}
-                    onChange={handleProfileChange}
-                    className="w-full px-4 py-3 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                    placeholder="you@example.com"
-                    required
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-label-sm text-on-surface-variant">PASSWORD</label>
-                  <div className="relative">
-                    <input
-                      name="password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={formData.password}
-                      onChange={handleProfileChange}
-                      className="w-full px-4 py-3 pr-11 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                      placeholder="At least 6 characters"
-                      minLength={6}
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 focus:outline-none flex items-center justify-center p-1"
-                      tabIndex={-1}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      <span className="material-symbols-outlined text-[20px]">
-                        {showPassword ? 'visibility_off' : 'visibility'}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <label className="font-label-sm text-on-surface-variant">CONFIRM PASSWORD</label>
-                  <div className="relative">
-                    <input
-                      name="confirmPassword"
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={formData.confirmPassword}
-                      onChange={handleProfileChange}
-                      className="w-full px-4 py-3 pr-11 border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary outline-none"
-                      placeholder="Confirm your password"
-                      minLength={6}
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword((prev) => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 focus:outline-none flex items-center justify-center p-1"
-                      tabIndex={-1}
-                      aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                    >
-                      <span className="material-symbols-outlined text-[20px]">
-                        {showConfirmPassword ? 'visibility_off' : 'visibility'}
-                      </span>
-                    </button>
-                  </div>
-                </div>
+                {accountFields}
                 {apiError && <p className="text-error font-label-sm text-sm text-center">{apiError}</p>}
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-primary text-white font-label-sm py-4 rounded-lg flex items-center justify-center gap-2 mt-2 disabled:opacity-60"
+                  className="w-full bg-primary text-white font-bold text-lg py-4 rounded-2xl hover:opacity-90 disabled:opacity-60 shadow-md"
                 >
-                  {loading ? 'Saving…' : 'Save & start health profile'}
+                  {loading ? 'Saving…' : 'Sign Up'}
                 </button>
               </form>
             </section>
