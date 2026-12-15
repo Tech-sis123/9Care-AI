@@ -6,6 +6,7 @@ import {
   upsertProfile,
   setPatientCredentials,
   patientLogin,
+  patientLoginWithPhone,
   registerPatientEmail,
 } from '../lib/api';
 import { setPatientAuth, isPatientAuthenticated, takeAfterLogin, getPatientData } from '../lib/auth';
@@ -42,6 +43,8 @@ const RegistrationFlow = () => {
   });
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [loginWith, setLoginWith] = useState('email'); // the Email | Phone tabs on log-in
+  const [loginPhone, setLoginPhone] = useState('');
 
   const [dob, setDob] = useState({ day: '', month: '', year: '' });
 
@@ -233,7 +236,10 @@ const RegistrationFlow = () => {
     setLoading(true);
     setApiError('');
     try {
-      const { data } = await patientLogin(loginEmail.trim(), loginPassword);
+      const { data } =
+        loginWith === 'phone'
+          ? await patientLoginWithPhone(formatPhone(loginPhone), loginPassword)
+          : await patientLogin(loginEmail.trim(), loginPassword);
       setPatientAuth(data.access_token, data.refresh_token, data.patient);
       const status = data.patient?.intake_status;
       if (status === 'not_started' || status === 'in_progress' || !status) {
@@ -282,6 +288,32 @@ const RegistrationFlow = () => {
       {name}
     </span>
   );
+  // The Email | Phone switch at the top of Create Account and log-in
+  const emailPhoneTabs = (value, setValue) => (
+    <div className="flex rounded-2xl bg-stone-100 p-1 mb-6" role="tablist">
+      {[
+        ['email', 'Email'],
+        ['phone', 'Phone'],
+      ].map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={value === key}
+          onClick={() => {
+            setValue(key);
+            setApiError('');
+          }}
+          className={`flex-1 py-3 rounded-xl text-sm font-bold transition-all ${
+            value === key ? 'bg-white text-primary shadow-sm' : 'text-stone-500'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
   const accountFields = (
     <>
       <div className="relative">
@@ -398,68 +430,111 @@ const RegistrationFlow = () => {
             </button>
           )}
 
-          {/* Login — email + password, no OTP */}
+          {/* Log in: email or username + password, or phone + password. No code needed. */}
           {step === 'login' && (
-            <section className="space-y-8 animate-fade-in">
-              <div className="text-center">
-                <h1 className="font-headline-lg text-3xl text-primary mb-2">Welcome back</h1>
-                <p className="font-body-md text-on-surface-variant">
-                  Log in with your email or username and password
-                </p>
+            <section className="animate-fade-in relative">
+              <div className="absolute -top-40 -left-40 w-80 h-80 rounded-full bg-primary-fixed/50 pointer-events-none" aria-hidden />
+              <div className="relative flex flex-col items-center text-center mb-8">
+                <img src="/favicon.svg" alt="" className="w-16 h-16 rounded-2xl shadow-sm mb-2" />
+                <span className="font-headline-md text-primary text-lg mb-6">9Care AI</span>
+                <h1 className="font-headline-lg text-3xl text-on-surface mb-2">Welcome Back</h1>
+                <p className="font-body-md text-on-surface-variant">Log in to continue your pregnancy care</p>
               </div>
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                <div className="relative">
-                  {fieldIcon('person')}
-                  <input
-                    type="text"
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    aria-label="Email or username"
-                    placeholder="Email or username"
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    className={FIELD_CLASS}
-                    required
-                  />
-                </div>
-                <div className="relative">
-                  {fieldIcon('lock')}
-                  <input
-                    type={showLoginPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    aria-label="Password"
-                    placeholder="Password"
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    className={`${FIELD_CLASS} pr-12`}
-                    required
-                  />
-                  {passwordToggle(showLoginPassword, setShowLoginPassword)}
-                </div>
-                <div className="flex justify-end -mt-2">
+
+              <div className="relative">
+                {emailPhoneTabs(loginWith, setLoginWith)}
+
+                <form onSubmit={handleLoginSubmit} className="space-y-5">
+                  {loginWith === 'email' ? (
+                    <div className="space-y-2">
+                      <label htmlFor="login-email" className="block font-bold text-sm text-on-surface">
+                        Email or username
+                      </label>
+                      <div className="relative">
+                        {fieldIcon('mail')}
+                        <input
+                          id="login-email"
+                          type="text"
+                          autoComplete="username"
+                          autoCapitalize="none"
+                          placeholder="e.g. amina@example.com"
+                          value={loginEmail}
+                          onChange={(e) => setLoginEmail(e.target.value)}
+                          className={FIELD_CLASS}
+                          required
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <label htmlFor="login-phone" className="block font-bold text-sm text-on-surface">
+                        Phone number
+                      </label>
+                      <div className="flex gap-2">
+                        <div className="flex items-center px-4 bg-stone-50 border border-stone-200 rounded-2xl">
+                          <span className="font-body-md font-bold">+234</span>
+                        </div>
+                        <div className="relative flex-grow min-w-0">
+                          {fieldIcon('call')}
+                          <input
+                            id="login-phone"
+                            type="tel"
+                            inputMode="tel"
+                            autoComplete="tel-national"
+                            placeholder="801 234 5678"
+                            value={loginPhone}
+                            onChange={(e) => setLoginPhone(e.target.value)}
+                            className={FIELD_CLASS}
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    <label htmlFor="login-password" className="block font-bold text-sm text-on-surface">
+                      Password
+                    </label>
+                    <div className="relative">
+                      {fieldIcon('lock')}
+                      <input
+                        id="login-password"
+                        type={showLoginPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        placeholder="Enter your password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        className={`${FIELD_CLASS} pr-12`}
+                        required
+                      />
+                      {passwordToggle(showLoginPassword, setShowLoginPassword)}
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => navigate('/recover')}
+                        className="text-sm text-primary font-bold hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  </div>
+                  {apiError && <p className="text-error font-label-sm text-sm text-center">{apiError}</p>}
                   <button
-                    type="button"
-                    onClick={() => navigate('/recover')}
-                    className="text-sm text-primary font-bold hover:underline"
+                    type="submit"
+                    disabled={loading}
+                    className="w-full bg-primary text-white font-bold text-lg py-4 rounded-2xl hover:opacity-90 disabled:opacity-60 shadow-md"
                   >
-                    Forgot your login?
+                    {loading ? 'Logging in…' : 'Log In'}
                   </button>
-                </div>
-                {apiError && <p className="text-error font-label-sm text-sm text-center">{apiError}</p>}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-primary text-white font-bold text-lg py-4 rounded-2xl hover:opacity-90 disabled:opacity-60 shadow-md"
-                >
-                  {loading ? 'Logging in…' : 'Log in'}
-                </button>
-                <p className="text-center text-on-surface-variant pt-4">
-                  New here?{' '}
-                  <button type="button" onClick={() => switchMode('signup')} className="text-primary font-bold hover:underline">
-                    Create an account
-                  </button>
-                </p>
-              </form>
+                  <p className="text-center text-on-surface-variant pt-4">
+                    Don&apos;t have an account?{' '}
+                    <button type="button" onClick={() => switchMode('signup')} className="text-primary font-bold hover:underline">
+                      Create Account
+                    </button>
+                  </p>
+                </form>
+              </div>
             </section>
           )}
 
@@ -473,28 +548,7 @@ const RegistrationFlow = () => {
                 </p>
               </div>
 
-              <div className="flex rounded-2xl bg-stone-100 p-1 mb-6" role="tablist">
-                {[
-                  ['email', 'Email'],
-                  ['phone', 'Phone'],
-                ].map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={signupWith === key}
-                    onClick={() => {
-                      setSignupWith(key);
-                      setApiError('');
-                    }}
-                    className={`flex-1 py-3 rounded-xl text-sm font-bold transition-all ${
-                      signupWith === key ? 'bg-white text-primary shadow-sm' : 'text-stone-500'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              {emailPhoneTabs(signupWith, setSignupWith)}
 
               {signupWith === 'email' ? (
                 <form onSubmit={handleEmailRegisterSubmit} className="space-y-4">

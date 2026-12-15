@@ -97,6 +97,10 @@ export const verifyPatientEmail = (token) =>
 export const patientLogin = (identifier, password) =>
   axios.post(`${BASE}/auth/patient/login`, { identifier, password });
 
+/** Log in with the phone number she signed up with (the Phone tab). */
+export const patientLoginWithPhone = (phone, password) =>
+  axios.post(`${BASE}/auth/patient/login`, { phone, password });
+
 /** TEMPORARY account recovery: match name + 2 profile details to get a recovery token. */
 export const recoverPatientAccount = (details) =>
   axios.post(`${BASE}/auth/patient/recover`, details);

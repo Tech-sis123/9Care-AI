@@ -29,17 +29,28 @@ export const patientSetCredentialsSchema = z.object({
 });
 
 /**
- * Returning patients log in with email or username + password (no OTP).
+ * Returning patients log in with email or username + password (no OTP), or with the
+ * phone number she signed up with + password (the Phone tab sends `phone`, kept apart
+ * from `identifier` because a username can be all digits).
  * `identifier` is preferred; `email` is still accepted from older clients.
  */
 export const patientLoginSchema = z
   .object({
     identifier: z.string().trim().min(1).optional(),
     email: z.string().trim().min(1).optional(),
+    phone: z
+      .string()
+      .trim()
+      .refine((v) => /^\+?[0-9\s-]{10,18}$/.test(v), 'Enter a valid phone number')
+      .optional(),
     password: z.string().min(1, 'Password is required'),
   })
-  .refine((d) => !!(d.identifier || d.email), { message: 'Enter your email or username', path: ['identifier'] })
-  .transform((d) => ({ identifier: (d.identifier || d.email)!.toLowerCase(), password: d.password }));
+  .refine((d) => !!(d.identifier || d.email || d.phone), { message: 'Enter your email or username', path: ['identifier'] })
+  .transform((d) =>
+    d.phone
+      ? { phone: d.phone, password: d.password }
+      : { identifier: (d.identifier || d.email)!.toLowerCase(), password: d.password }
+  );
 
 /** Direct email+password signup — no OTP required. */
 export const patientRegisterEmailSchema = z.object({

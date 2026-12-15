@@ -110,4 +110,11 @@ describe('recovery schemas', () => {
     expect(patientLoginSchema.parse({ identifier: 'Ada.Okafor', password: 'x' }).identifier).toBe('ada.okafor');
     expect(patientLoginSchema.parse({ email: 'Ada@Gmail.com', password: 'x' }).identifier).toBe('ada@gmail.com');
   });
+
+  it('login accepts a phone number from the Phone tab, kept apart from usernames', () => {
+    expect(patientLoginSchema.parse({ phone: '0803 123 4567', password: 'x' })).toEqual({ phone: '0803 123 4567', password: 'x' });
+    expect(patientLoginSchema.safeParse({ phone: 'ada', password: 'x' }).success).toBe(false);
+    // An all-digit username typed in the email/username box is still a username
+    expect(patientLoginSchema.parse({ identifier: '08031234567', password: 'x' })).toEqual({ identifier: '08031234567', password: 'x' });
+  });
 });

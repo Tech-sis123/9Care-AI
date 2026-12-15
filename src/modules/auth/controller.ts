@@ -263,16 +263,19 @@ export const authController = {
 
   /**
    * POST /auth/patient/login
-   * Email or username + password. No OTP on returning login.
+   * Email or username + password, or phone number + password. No OTP on returning login.
    */
   async patientLogin(req: Request, res: Response, next: NextFunction) {
     try {
-      const { identifier, password } = req.body as { identifier: string; password: string };
+      const { identifier, phone, password } = req.body as { identifier?: string; phone?: string; password: string };
 
-      // Usernames can't contain "@", so this tells the two apart
-      const patient = identifier.includes('@')
-        ? await prisma.patient.findUnique({ where: { email: identifier } })
-        : await prisma.patient.findUnique({ where: { username: identifier } });
+      // Phone: however she types it (0801…, 801…, +234801…). Otherwise usernames can't
+      // contain "@", so that tells email and username apart.
+      const patient = phone
+        ? await prisma.patient.findFirst({ where: { phone_number: { in: phoneVariants(phone) } } })
+        : identifier!.includes('@')
+          ? await prisma.patient.findUnique({ where: { email: identifier } })
+          : await prisma.patient.findUnique({ where: { username: identifier } });
       if (!patient || !patient.password_hash) {
         throw new UnauthorizedError('Invalid login details or password');
       }
