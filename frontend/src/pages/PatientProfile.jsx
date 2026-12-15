@@ -16,6 +16,9 @@ import { dateOfBirthIso, splitDateOfBirth, DATE_OF_BIRTH_ERROR } from '../lib/da
 import PatientBottomNav from '../components/PatientBottomNav';
 
 /** "15 Aug 1996 (30 years)"; older accounts may only have an age. */
+// Accounts made with email only have a stand-in phone_number ("email-…"): show nothing for it
+const realPhone = (phone) => (phone && !String(phone).startsWith('email-') ? phone : '');
+
 // Customer support: WhatsApp and phone (doctor chats happen on 9Care itself)
 const SUPPORT = {
   whatsapp: '2348160253713',
@@ -434,7 +437,7 @@ const PatientProfile = () => {
                 />
                 <div>
                   <label className="font-label-sm text-xs text-on-surface-variant">Phone</label>
-                  <input className="w-full px-3 py-2 rounded-xl border mt-1" value={patient?.phone_number || ''} disabled />
+                  <input className="w-full px-3 py-2 rounded-xl border mt-1" value={realPhone(patient?.phone_number)} disabled />
                 </div>
                 <div>
                   <label className="font-label-sm text-xs text-on-surface-variant">Address</label>
@@ -455,7 +458,7 @@ const PatientProfile = () => {
               <>
                 <InfoRow label="Full Name"    value={patient?.name || '—'}                             icon="person" />
                 <InfoRow label="Date of birth" value={formatDateOfBirth(patient?.date_of_birth, patient?.age)} icon="today" />
-                <InfoRow label="Phone"         value={patient?.phone_number || '—'}                     icon="phone" />
+                <InfoRow label="Phone"         value={realPhone(patient?.phone_number) || '—'}          icon="phone" />
                 <InfoRow
                   label="Email"
                   value={
