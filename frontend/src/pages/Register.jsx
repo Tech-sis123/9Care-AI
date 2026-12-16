@@ -45,6 +45,7 @@ const RegistrationFlow = () => {
   const [loginPassword, setLoginPassword] = useState('');
   const [loginWith, setLoginWith] = useState('email'); // the Email | Phone tabs on log-in
   const [loginPhone, setLoginPhone] = useState('');
+  const [registerPhone, setRegisterPhone] = useState(''); // required on the email sign-up
 
   const [dob, setDob] = useState({ day: '', month: '', year: '' });
 
@@ -211,6 +212,11 @@ const RegistrationFlow = () => {
       setApiError(problem);
       return;
     }
+    const phoneDigits = registerPhone.replace(/\D/g, '').replace(/^234/, '').replace(/^0/, '');
+    if (phoneDigits.length !== 10) {
+      setApiError('Enter your phone number, e.g. 801 234 5678.');
+      return;
+    }
     setLoading(true);
     try {
       const name = `${formData.firstName} ${formData.lastName}`.trim();
@@ -218,7 +224,7 @@ const RegistrationFlow = () => {
         formData.email.trim(),
         formData.password,
         name,
-        undefined, // no phone number on the email sign-up
+        formatPhone(registerPhone),
         dateOfBirthIso(dob.day, dob.month, dob.year)
       );
       setPatientAuth(data.access_token, data.refresh_token, data.patient);
@@ -289,23 +295,25 @@ const RegistrationFlow = () => {
     </span>
   );
   // The Email | Phone switch at the top of Create Account and log-in
-  const emailPhoneTabs = (value, setValue) => (
+  // phoneUnavailable: the Phone tab is shown dimmed as "Phone (unavailable)" and can't be picked
+  const emailPhoneTabs = (value, setValue, { phoneUnavailable = false } = {}) => (
     <div className="flex rounded-2xl bg-stone-100 p-1 mb-6" role="tablist">
       {[
-        ['email', 'Email'],
-        ['phone', 'Phone'],
-      ].map(([key, label]) => (
+        ['email', 'Email', false],
+        ['phone', phoneUnavailable ? 'Phone (unavailable)' : 'Phone', phoneUnavailable],
+      ].map(([key, label, off]) => (
         <button
           key={key}
           type="button"
           role="tab"
           aria-selected={value === key}
+          disabled={off}
           onClick={() => {
             setValue(key);
             setApiError('');
           }}
           className={`flex-1 py-3 rounded-xl text-sm font-bold transition-all ${
-            value === key ? 'bg-white text-primary shadow-sm' : 'text-stone-500'
+            value === key ? 'bg-white text-primary shadow-sm' : off ? 'text-stone-300 cursor-not-allowed' : 'text-stone-500'
           }`}
         >
           {label}
@@ -314,7 +322,8 @@ const RegistrationFlow = () => {
     </div>
   );
 
-  const accountFields = (
+  // withPhone: the email sign-up also asks for her phone number (after a phone code we already have it)
+  const accountFields = (withPhone) => (
     <>
       <div className="relative">
         {fieldIcon('person')}
@@ -364,6 +373,34 @@ const RegistrationFlow = () => {
           required
         />
       </div>
+      {withPhone && (
+        <div className="space-y-1.5">
+          <div className="flex gap-2">
+            <div className="flex items-center px-4 bg-stone-50 border border-stone-200 rounded-2xl">
+              <span className="font-body-md font-bold">+234</span>
+            </div>
+            <div className="relative flex-grow min-w-0">
+              {fieldIcon('call')}
+              <input
+                name="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                aria-label="Phone number"
+                placeholder="Phone number"
+                value={registerPhone}
+                onChange={(e) => setRegisterPhone(e.target.value)}
+                className={FIELD_CLASS}
+                required
+              />
+            </div>
+          </div>
+          <p className="text-xs text-on-surface-variant flex items-center gap-1 px-1">
+            <span className="material-symbols-outlined text-[14px]">chat</span>
+            Preferably your WhatsApp number, so your clinic can reach you.
+          </p>
+        </div>
+      )}
       <div className="relative">
         {fieldIcon('lock')}
         <input
@@ -402,11 +439,22 @@ const RegistrationFlow = () => {
   return (
     <div className="min-h-screen flex flex-col font-body-md text-on-surface">
       <header className="bg-stone-50/80 backdrop-blur-md border-b border-amber-900/5 sticky top-0 z-50">
-        <div className="flex justify-between items-center w-full px-6 py-4 max-w-7xl mx-auto">
+        <div className="flex items-center gap-2 w-full px-4 sm:px-6 py-4 max-w-7xl mx-auto">
+          {/* Back: to the homepage, or from the code screen back to the phone number */}
+          {step !== 'credentials' && (
+            <button
+              type="button"
+              onClick={() => (step === 'otp' ? setStep('phone') : navigate('/'))}
+              aria-label="Back"
+              className="p-2 -ml-2 rounded-full text-on-surface hover:bg-stone-100 transition-colors flex items-center"
+            >
+              <span className="material-symbols-outlined">arrow_back</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="text-2xl font-serif font-bold text-amber-900 flex items-center gap-2"
+            className="text-2xl font-serif font-bold text-amber-900 flex items-center gap-2 whitespace-nowrap"
           >
             <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>
               pregnant_woman
@@ -417,18 +465,7 @@ const RegistrationFlow = () => {
       </header>
 
       <main className="flex-grow flex items-center justify-center p-0 md:p-8">
-        <div className="w-full max-w-[480px] bg-white md:rounded-xl custom-shadow min-h-screen md:min-h-[auto] p-8 md:p-12 flex flex-col relative overflow-hidden">
-          {/* Back: to the homepage, or from the code screen back to the phone number */}
-          {step !== 'credentials' && (
-            <button
-              type="button"
-              onClick={() => (step === 'otp' ? setStep('phone') : navigate('/'))}
-              aria-label="Back"
-              className="self-start -ml-2 mb-6 p-2 rounded-full text-on-surface hover:bg-stone-100 transition-colors"
-            >
-              <span className="material-symbols-outlined">arrow_back</span>
-            </button>
-          )}
+        <div className="w-full max-w-[480px] bg-white md:rounded-xl custom-shadow min-h-screen md:min-h-[auto] px-8 pt-6 pb-8 md:p-12 flex flex-col relative overflow-hidden">
 
           {/* Log in: email or username + password, or phone + password. No code needed. */}
           {step === 'login' && (
@@ -548,11 +585,11 @@ const RegistrationFlow = () => {
                 </p>
               </div>
 
-              {emailPhoneTabs(signupWith, setSignupWith)}
+              {emailPhoneTabs(signupWith, setSignupWith, { phoneUnavailable: true })}
 
               {signupWith === 'email' ? (
                 <form onSubmit={handleEmailRegisterSubmit} className="space-y-4">
-                  {accountFields}
+                  {accountFields(true)}
                   {apiError && <p className="text-error font-label-sm text-sm text-center">{apiError}</p>}
                   <button
                     type="submit"
@@ -683,7 +720,7 @@ const RegistrationFlow = () => {
                 </p>
               </div>
               <form onSubmit={handleCredentialsSubmit} className="space-y-4">
-                {accountFields}
+                {accountFields(false)}
                 {apiError && <p className="text-error font-label-sm text-sm text-center">{apiError}</p>}
                 <button
                   type="submit"
